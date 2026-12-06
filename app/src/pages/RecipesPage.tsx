@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { getErrorMessage } from "../api/client";
 import type { RecipeSummary } from "../api/types";
+import OfflineBanner from "../components/OfflineBanner";
 import SlowServerNotice from "../components/SlowServerNotice";
-import { useRecipes } from "../hooks/useRecipes";
+import { useDiscoverRecipes, useRecipes } from "../hooks/useRecipes";
 import { formatMinutes, formatPeople } from "../utils/recipeText";
 import "../App.css";
 
@@ -24,10 +25,23 @@ function matches(recipe: RecipeSummary, query: string) {
   return [recipe.name, recipe.description ?? "", ...recipe.tags].some((text) => text.toLowerCase().includes(q));
 }
 
+// Under the name: saved from another household, or deleted by its owner
+function recipeBadge(recipe: RecipeSummary) {
+  if (recipe.availableUntil) return "Deleted by its owner";
+  if (recipe.canEdit === false) return "Saved from Discover";
+  return null;
+}
+
 function RecipesPage() {
   const [query, setQuery] = useState("");
-  const { data: recipes = [], isPending, error } = useRecipes();
+  // In the URL, so Back from a recipe returns to the same tab
+  const [searchParams, setSearchParams] = useSearchParams();
+  const isDiscover = searchParams.get("tab") === "discover";
+  const own = useRecipes();
+  const discover = useDiscoverRecipes(isDiscover);
+  const { data: recipes = [], isPending, error } = isDiscover ? discover : own;
   const shown = recipes.filter((recipe) => matches(recipe, query));
+  const showTab = (discover: boolean) => setSearchParams(discover ? { tab: "discover" } : {}, { replace: true });
 
   return (
     <div>
@@ -43,10 +57,17 @@ function RecipesPage() {
         </div>
       </div>
 
+      <div className="segmented" role="tablist">
+        <button role="tab" aria-selected={!isDiscover} className={`segmented-option${isDiscover ? "" : " active"}`} onClick={() => showTab(false)}>
+          Our recipes
+        </button>
+        <button role="tab" aria-selected={isDiscover} className={`segmented-option${isDiscover ? " active" : ""}`} onClick={() => showTab(true)}>
+          Discover
+        </button>
+      </div>
+
       {error && recipes.length === 0 && <p className="form-error">{getErrorMessage(error, "Could not load recipes")}</p>}
-      {error && recipes.length > 0 && (
-        <p className="offline-banner">Can't reach the server. Showing the last saved copy.</p>
-      )}
+      {recipes.length > 0 && <OfflineBanner error={error} />}
 
       {isPending && (
         <>
@@ -55,14 +76,18 @@ function RecipesPage() {
         </>
       )}
 
-      {!isPending && recipes.length === 0 && !error && (
+      {!isPending && recipes.length === 0 && !error && (isDiscover ? (
         <div className="empty-state">
-          <p>No recipes yet. Recipes are shared with everyone on Pantryman.</p>
+          <p>No public recipes from other households yet.</p>
+        </div>
+      ) : (
+        <div className="empty-state">
+          <p>No recipes yet. Add your own, or find some in Discover.</p>
           <Link className="btn btn-primary" to="/recipes/new">
             Add the first recipe
           </Link>
         </div>
-      )}
+      ))}
 
       {recipes.length > 0 && (
         <div className="form-group">
@@ -85,6 +110,10 @@ function RecipesPage() {
             <Link className="list-card recipe-card" to={`/recipes/${recipe.id}`}>
               <span className="list-card-name">{recipe.name}</span>
               <span className="recipe-card-meta">{recipeMeta(recipe)}</span>
+              {!isDiscover && recipeBadge(recipe) && <span className="recipe-badge">{recipeBadge(recipe)}</span>}
+              {isDiscover && (recipe.savedHouseholdIds?.length || recipe.savedPersonally) && (
+                <span className="recipe-badge">Saved</span>
+              )}
             </Link>
           </li>
         ))}

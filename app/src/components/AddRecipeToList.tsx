@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { onlineManager } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
 import { getErrorMessage } from '../api/client';
 import type { Recipe } from '../api/types';
@@ -67,6 +68,11 @@ export default function AddRecipeToList({
   const handleAdd = () => {
     const list = lists.find((l) => l.id === listId);
     if (!list || selected.size === 0) return;
+    // Scaling and merging happen on the server. Offline the request would wait behind the queued changes.
+    if (!onlineManager.isOnline()) {
+      toast({ message: "Adding a recipe needs a connection. Try again once the server answers.", isError: true });
+      return;
+    }
     rememberListId(list.id);
     addRecipe.mutate(
       { listId: list.id, data: { recipeId: recipe.id, servings, ingredientIndexes: [...selected].sort((a, b) => a - b) } },

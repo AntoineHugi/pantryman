@@ -1,8 +1,10 @@
 import { useState } from "react";
+import { onlineManager } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { getErrorMessage } from "../api/client";
-import type { Meal, MealChoice, MealPlan, MealPlanEntry, MealSlot, RecipeSummary } from "../api/types";
+import type { Meal, MealPlan, MealPlanEntry, MealSlot, RecipeSummary } from "../api/types";
 import BackLink from "../components/BackLink";
+import OfflineBanner from "../components/OfflineBanner";
 import RecipePicker from "../components/RecipePicker";
 import SlowServerNotice from "../components/SlowServerNotice";
 import { useFeedback } from "../hooks/useFeedback";
@@ -28,10 +30,7 @@ const MEALS: { meal: Meal; label: string }[] = [
 
 const sameSlot = (a: MealSlot | null, b: MealSlot) => !!a && a.date === b.date && a.meal === b.meal;
 
-const choiceOf = (entry: MealPlanEntry): MealChoice =>
-  entry.recipeId ? { recipeId: entry.recipeId } : { text: entry.recipeName };
-
-function MealPlanView({ plan }: { plan: MealPlan }) {
+function MealPlanView({ plan, error }: { plan: MealPlan; error: unknown }) {
   const navigate = useNavigate();
   const { toast, confirm } = useFeedback();
   const { data: households = [] } = useHouseholds();
@@ -41,7 +40,7 @@ function MealPlanView({ plan }: { plan: MealPlan }) {
   const addDay = useAddPlanDay(plan.id);
   const removeDay = useRemovePlanDay(plan.id);
   const confirmPlan = useConfirmMealPlan(plan.id);
-  const deletePlan = useDeleteMealPlan();
+  const deletePlan = useDeleteMealPlan(plan.id);
   // The slot whose actions are open
   const [openSlot, setOpenSlot] = useState<MealSlot | null>(null);
   // The meal being moved: the next slot tapped is where it goes
@@ -61,7 +60,7 @@ function MealPlanView({ plan }: { plan: MealPlan }) {
   const handleSlotTap = (slot: MealSlot) => {
     if (moving) {
       if (!sameSlot(moving, slot)) {
-        moveMeal.mutate({ from: { date: moving.date, meal: moving.meal }, to: slot }, { onError: showError("Could not move the meal") });
+        moveMeal.mutate({ entry: moving, to: slot, other: entryAt(slot) }, { onError: showError("Could not move the meal") });
       }
       setMoving(null);
       return;
@@ -75,7 +74,17 @@ function MealPlanView({ plan }: { plan: MealPlan }) {
     // A new meal starts like the plan's latest one, or else at what the recipe feeds
     const current = entryAt(picking);
     const servings = current?.recipeId ? current.servings : recipeMeals.at(-1)?.servings ?? recipe.servings;
-    setMeal.mutate({ slot: picking, choice: { recipeId: recipe.id }, servings }, { onError: showError("Could not add the meal") });
+    setMeal.mutate(
+      {
+        ...picking,
+        recipeId: recipe.id,
+        recipeName: recipe.name,
+        servings,
+        // The same recipe with other people stays on the list; another recipe is a new meal
+        onList: current?.recipeId === recipe.id && current.onList,
+      },
+      { onError: showError("Could not add the meal") }
+    );
     // Shows the number of people, to adjust it for this meal
     setOpenSlot(picking);
     setPicking(null);
@@ -83,14 +92,17 @@ function MealPlanView({ plan }: { plan: MealPlan }) {
 
   const handlePickText = (text: string) => {
     if (!picking) return;
-    setMeal.mutate({ slot: picking, choice: { text }, servings: entryAt(picking)?.servings }, { onError: showError("Could not add the meal") });
+    setMeal.mutate(
+      { ...picking, recipeId: null, recipeName: text, servings: entryAt(picking)?.servings ?? plan.people, onList: false },
+      { onError: showError("Could not add the meal") }
+    );
     setPicking(null);
   };
 
   const changeServings = (entry: MealPlanEntry, delta: number) => {
     const servings = entry.servings + delta;
     if (servings < 1 || servings > 100) return;
-    setMeal.mutate({ slot: entry, choice: choiceOf(entry), servings }, { onError: showError("Could not change the number of people") });
+    setMeal.mutate({ ...entry, servings }, { onError: showError("Could not change the number of people") });
   };
 
   const handleRemove = (entry: MealPlanEntry) => {
@@ -99,8 +111,7 @@ function MealPlanView({ plan }: { plan: MealPlan }) {
     toast({
       message: `Removed ${entry.recipeName}`,
       actionLabel: "Undo",
-      onAction: () =>
-        setMeal.mutate({ slot: entry, choice: choiceOf(entry), servings: entry.servings, onList: entry.onList }, { onError: showError("Could not put the meal back") }),
+      onAction: () => setMeal.mutate(entry, { onError: showError("Could not put the meal back") }),
     });
   };
 
@@ -121,6 +132,11 @@ function MealPlanView({ plan }: { plan: MealPlan }) {
   };
 
   const handleConfirm = async () => {
+    // Building the list needs the server; the plan's own changes don't
+    if (!onlineManager.isOnline()) {
+      toast({ message: "Making the grocery list needs a connection. Try again once the server answers.", isError: true });
+      return;
+    }
     const count = newMeals;
     const mealCount = `${count} ${count === 1 ? "meal" : "meals"}`;
     const skipped = plan.entries.length - count;
@@ -152,10 +168,10 @@ function MealPlanView({ plan }: { plan: MealPlan }) {
       danger: true,
     });
     if (!confirmed) return;
-    deletePlan.mutate(plan.id, {
-      onSuccess: () => navigate("/plans", { replace: true }),
-      onError: showError("Could not delete the plan"),
-    });
+    // Works offline, like the plan's other changes
+    navigate("/plans", { replace: true });
+    deletePlan.mutate();
+    toast({ message: "Deleted the plan" });
   };
 
   return (
@@ -165,6 +181,7 @@ function MealPlanView({ plan }: { plan: MealPlan }) {
       <p className="recipe-meta">
         {household ? `Shared with ${household.name}` : plan.householdId ? "Shared" : "Personal"}
       </p>
+      <OfflineBanner error={error} />
 
       {moving && (
         <div className="move-banner" role="status">
@@ -182,7 +199,6 @@ function MealPlanView({ plan }: { plan: MealPlan }) {
                 <button
                   className="btn btn-secondary btn-small"
                   onClick={() => handleRemoveDay(date)}
-                  disabled={removeDay.isPending}
                   aria-label={`Remove ${formatDay(date)}`}
                 >
                   Remove day
@@ -234,10 +250,9 @@ function MealPlanView({ plan }: { plan: MealPlan }) {
         ))}
       </div>
 
-      <button className="btn btn-secondary btn-block plan-add-day" onClick={() => addDay.mutate(undefined, { onError: showError("Could not add a day") })} disabled={addDay.isPending}>
+      <button className="btn btn-secondary btn-block plan-add-day" onClick={() => addDay.mutate(plan, { onError: showError("Could not add a day") })}>
         + Add a day
       </button>
-      <SlowServerNotice active={addDay.isPending || removeDay.isPending} />
 
       <div className="plan-footer">
         {plan.listId ? (
@@ -256,7 +271,7 @@ function MealPlanView({ plan }: { plan: MealPlan }) {
           </button>
         )}
         <SlowServerNotice active={confirmPlan.isPending} />
-        <button className="btn btn-danger-outline plan-delete" onClick={handleDelete} disabled={deletePlan.isPending}>
+        <button className="btn btn-danger-outline plan-delete" onClick={handleDelete}>
           Delete plan
         </button>
       </div>
@@ -278,7 +293,7 @@ function MealPlanPage() {
   const { id = "" } = useParams();
   const { data: plan, isPending, error } = useMealPlan(id);
 
-  if (plan) return <MealPlanView plan={plan} />;
+  if (plan) return <MealPlanView plan={plan} error={error} />;
   return (
     <div>
       <BackLink to="/plans" label="Meal plans" />

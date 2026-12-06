@@ -4,6 +4,8 @@ import { getErrorMessage } from "../api/client";
 import type { GroceryList } from "../api/types";
 import OfflineBanner from "../components/OfflineBanner";
 import SlowServerNotice from "../components/SlowServerNotice";
+import { useAuth } from "../hooks/useAuth";
+import { useFeedback } from "../hooks/useFeedback";
 import { useCreateList, useLists } from "../hooks/useGroceryLists";
 import { useHouseholds } from "../hooks/useHouseholds";
 import { usePantry } from "../hooks/usePantry";
@@ -27,6 +29,8 @@ function ListsPage() {
   const { data: households = [], isSuccess: householdsLoaded } = useHouseholds();
   const householdId = newListHouseholdId ?? households[0]?.id ?? "";
   const createList = useCreateList();
+  const { userId } = useAuth();
+  const { toast } = useFeedback();
   // The usual items of the new list's household (or the user's own): all ticked to start with
   const { data: pantry = [] } = usePantry(householdId || null, showForm);
   const defaults = pantry.filter((item) => item.kind === "default");
@@ -43,11 +47,18 @@ function ListsPage() {
     e.preventDefault();
     if (!newListName.trim()) return;
 
-    const defaultItemIds = defaults.filter((item) => !leftOut.has(item.id)).map((item) => item.id);
-    createList.mutate({ name: newListName.trim(), householdId: householdId || null, defaultItemIds }, {
-      // Straight into the new list, ready to add items
-      onSuccess: (list) => navigate(`/lists/${list.id}/items`),
-    });
+    // Works offline: the list is created on the server once it answers
+    const list = createList.create(
+      {
+        name: newListName.trim(),
+        householdId: householdId || null,
+        userId: userId ?? "",
+        defaults: defaults.filter((item) => !leftOut.has(item.id)),
+      },
+      { onError: (err) => toast({ message: getErrorMessage(err, "Could not create the list"), isError: true }) }
+    );
+    // Straight into the new list, ready to add items
+    navigate(`/lists/${list.id}/items`);
   };
 
   // Without households there is nothing to group by, so the page looks as it always did
@@ -115,9 +126,8 @@ function ListsPage() {
           Tip: <Link to="/pantry">usual items</Link> like milk can go on every new list.
         </p>
       )}
-      {createList.isError && <p className="form-error">{getErrorMessage(createList.error, "Could not create list")}</p>}
       <div className="form-actions">
-        <button type="submit" className="btn btn-primary" disabled={createList.isPending || !newListName.trim()}>
+        <button type="submit" className="btn btn-primary" disabled={!newListName.trim()}>
           Create
         </button>
         <button type="button" className="btn btn-secondary" onClick={() => setShowForm(false)}>

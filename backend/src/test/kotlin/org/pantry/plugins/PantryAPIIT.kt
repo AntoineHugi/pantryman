@@ -65,9 +65,9 @@ class PantryAPIIT : KoinTest {
         transaction {
             SchemaUtils.create(
                 UserTable, HouseholdTable, HouseholdMemberTable, GroceryListTable, ItemTable, RecipeTable,
-                RecipeIngredientTable, RecipeStepTable, RecipeTagTable, MealPlanTable, MealPlanEntryTable, PantryItemTable
+                RecipeIngredientTable, RecipeStepTable, RecipeTagTable, RecipeSaveTable, MealPlanTable, MealPlanEntryTable, PantryItemTable
             )
-            listOf(PantryItemTable, MealPlanEntryTable, MealPlanTable, RecipeTagTable, RecipeStepTable, RecipeIngredientTable,
+            listOf(PantryItemTable, MealPlanEntryTable, MealPlanTable, RecipeSaveTable, RecipeTagTable, RecipeStepTable, RecipeIngredientTable,
                 RecipeTable, ItemTable, GroceryListTable, HouseholdMemberTable, HouseholdTable, UserTable).forEach { it.deleteAll() }
         }
         listOf(alice, bob, eve).forEach { UserRepository().create(it, "$it@example.com", "hash", UUID.randomUUID()) }

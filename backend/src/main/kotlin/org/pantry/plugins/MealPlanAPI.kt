@@ -5,9 +5,12 @@ import io.ktor.server.application.*
 import io.ktor.server.auth.*
 import io.ktor.server.plugins.NotFoundException
 import io.ktor.server.request.receive
+import io.ktor.server.request.receiveText
+import kotlinx.serialization.json.Json
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
 import org.koin.ktor.ext.inject
+import org.pantry.models.AddDayRequest
 import org.pantry.models.ConfirmMealPlanResponse
 import org.pantry.models.CreateMealPlanRequest
 import org.pantry.models.MealPlan
@@ -71,7 +74,7 @@ fun Application.mealPlansApi() {
                                 throw IllegalArgumentException("Invalid recipeId")
                             }
                         }
-                        call.respond(mealPlanService.setMeal(plan, call.slot(), recipeId, request.text, request.servings, request.onList))
+                        call.respond(mealPlanService.setMeal(plan, call.slot(), recipeId, request.text, request.servings, request.onList, call.userId))
                     }
                     delete("/entries/{date}/{meal}") {
                         val plan = call.requirePlan()
@@ -85,7 +88,11 @@ fun Application.mealPlansApi() {
                         call.respond(call.requirePlan())
                     }
                     post("/days") {
-                        mealPlanService.addDay(call.requirePlan())
+                        val plan = call.requirePlan()
+                        // Older apps send no body
+                        val body = call.receiveText()
+                        val request = if (body.isBlank()) AddDayRequest() else Json { ignoreUnknownKeys = true }.decodeFromString<AddDayRequest>(body)
+                        mealPlanService.addDay(plan, request.date)
                         call.respond(call.requirePlan())
                     }
                     delete("/days/{date}") {

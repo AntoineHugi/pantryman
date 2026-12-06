@@ -10,7 +10,15 @@ data class CreateMealPlanRequest(
     // Omit for a personal plan
     val householdId: String? = null,
     // Servings for a meal that comes without any; only older apps send it
-    val people: Int = 2
+    val people: Int = 2,
+    // Made by the app, so a plan created offline keeps its ID; sending it again returns the same plan
+    val id: String? = null
+)
+
+@Serializable
+data class AddDayRequest(
+    // The day being added. Sending it again once it's in the plan changes nothing. Older apps don't send it.
+    val date: String? = null
 )
 
 @Serializable

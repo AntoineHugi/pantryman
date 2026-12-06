@@ -29,18 +29,32 @@ import org.pantry.models.Recipe
 import org.pantry.models.RecipeImportResponse
 import org.pantry.models.RecipeIngredient
 import org.pantry.models.RecipeInput
+import org.pantry.models.RecipeSharingRequest
 import org.pantry.models.RecipeSummary
+import org.pantry.postgres.tables.GroceryListTable
+import org.pantry.postgres.tables.HouseholdMemberTable
+import org.pantry.postgres.tables.HouseholdTable
+import org.pantry.postgres.tables.MealPlanEntryTable
+import org.pantry.postgres.tables.MealPlanTable
+import org.pantry.postgres.tables.RecipeSaveTable
 import org.pantry.postgres.tables.RecipeIngredientTable
 import org.pantry.postgres.tables.RecipeStepTable
 import org.pantry.postgres.tables.RecipeTable
 import org.pantry.postgres.tables.RecipeTagTable
 import org.pantry.postgres.tables.UserTable
+import org.pantry.repositories.HouseholdRepository
+import org.pantry.repositories.MealPlanRepository
+import org.pantry.repositories.PlannedMeal
 import org.pantry.repositories.RecipeRepository
+import java.time.Duration
+import java.time.Instant
+import java.time.LocalDate
 import org.pantry.repositories.UserRepository
 import org.pantry.services.RecipeService
 import java.util.Date
 import java.util.UUID
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -58,6 +72,16 @@ class RecipeAPIIT : KoinTest {
 
     private val alice = UUID.randomUUID()
     private val bob = UUID.randomUUID()
+    private val eve = UUID.randomUUID()
+
+    // A household of the given users, the first one its owner
+    private fun household(vararg members: UUID): UUID {
+        val id = UUID.randomUUID()
+        val households = HouseholdRepository()
+        households.create(id, "Home", id.toString().take(8), Instant.now().plusSeconds(3600), members.first())
+        members.drop(1).forEach { households.addMember(id, it) }
+        return id
+    }
 
     @BeforeEach
     fun setupDatabase() {
@@ -66,14 +90,14 @@ class RecipeAPIIT : KoinTest {
             driver = "org.h2.Driver"
         )
         transaction {
-            SchemaUtils.create(UserTable, RecipeTable, RecipeIngredientTable, RecipeStepTable, RecipeTagTable)
-            RecipeTagTable.deleteAll()
-            RecipeStepTable.deleteAll()
-            RecipeIngredientTable.deleteAll()
-            RecipeTable.deleteAll()
-            UserTable.deleteAll()
+            SchemaUtils.create(
+                UserTable, HouseholdTable, HouseholdMemberTable, GroceryListTable, RecipeTable, RecipeIngredientTable,
+                RecipeStepTable, RecipeTagTable, RecipeSaveTable, MealPlanTable, MealPlanEntryTable
+            )
+            listOf(MealPlanEntryTable, MealPlanTable, RecipeSaveTable, RecipeTagTable, RecipeStepTable, RecipeIngredientTable,
+                RecipeTable, GroceryListTable, HouseholdMemberTable, HouseholdTable, UserTable).forEach { it.deleteAll() }
         }
-        listOf(alice, bob).forEach { UserRepository().create(it, "$it@example.com", "hash", UUID.randomUUID()) }
+        listOf(alice, bob, eve).forEach { UserRepository().create(it, "$it@example.com", "hash", UUID.randomUUID()) }
     }
 
     private fun token(userId: UUID): String = JWT.create()
@@ -120,8 +144,9 @@ class RecipeAPIIT : KoinTest {
         steps = listOf("Brown the beef.", "Simmer for an hour.")
     )
 
-    private suspend fun ApplicationTestBuilder.create(user: UUID, input: RecipeInput = recipe()): HttpResponse =
-        jsonClient.post("/recipes") {
+    // query: e.g. "householdId=...&public=true"
+    private suspend fun ApplicationTestBuilder.create(user: UUID, input: RecipeInput = recipe(), query: String = ""): HttpResponse =
+        jsonClient.post("/recipes?$query") {
             contentType(ContentType.Application.Json)
             bearerAuth(token(user))
             setBody(input)
@@ -143,6 +168,11 @@ class RecipeAPIIT : KoinTest {
         assertEquals(HttpStatusCode.Created, response.status)
         val created: Recipe = response.body()
         assertEquals(alice.toString(), created.createdBy)
+        assertEquals(alice.toString(), created.ownerId)
+        // No household: personal, and private until made public
+        assertNull(created.householdId)
+        assertFalse(created.isPublic)
+        assertTrue(created.canEdit)
         assertEquals(listOf("beef", "pasta"), created.tags)
         assertEquals(listOf("minced beef", "onion", "salt", "parmesan"), created.ingredients.map { it.name })
         assertEquals(500.0, created.ingredients[0].amount)
@@ -156,15 +186,39 @@ class RecipeAPIIT : KoinTest {
     }
 
     @Test
-    fun `every user sees every recipe, in alphabetical order`() = testApplication {
+    fun `users see their own and their households' recipes, in alphabetical order`() = testApplication {
         setupTestApplication()
+        val home = household(alice, bob)
         create(alice, recipe("lasagna"))
-        create(bob, recipe("Chicken Curry"))
+        create(bob, recipe("Chicken Curry"), "householdId=")
+        create(eve, recipe("Eve's soup"))
 
-        val all: List<RecipeSummary> = jsonClient.get("/recipes") { bearerAuth(token(bob)) }.body()
+        val bobs: List<RecipeSummary> = jsonClient.get("/recipes") { bearerAuth(token(bob)) }.body()
+        val eves: List<RecipeSummary> = jsonClient.get("/recipes") { bearerAuth(token(eve)) }.body()
 
-        assertEquals(listOf("Chicken Curry", "lasagna"), all.map { it.name })
-        assertEquals(listOf("beef", "pasta"), all[0].tags)
+        // Alice's went to her household (older apps don't say where); Bob's own personal one too
+        assertEquals(listOf("Chicken Curry", "lasagna"), bobs.map { it.name })
+        assertEquals(home.toString(), bobs[1].householdId)
+        assertEquals(listOf("beef", "pasta"), bobs[0].tags)
+        assertEquals(listOf("Eve's soup"), eves.map { it.name })
+    }
+
+    @Test
+    fun `household members can edit its recipes, and only members can create recipes in it`() = testApplication {
+        setupTestApplication()
+        val home = household(alice, bob)
+        val created: Recipe = create(alice, query = "householdId=$home").body()
+
+        val update = jsonClient.put("/recipes/${created.id}") {
+            contentType(ContentType.Application.Json)
+            bearerAuth(token(bob))
+            setBody(recipe("Bob's Bolognese"))
+        }
+        assertEquals(HttpStatusCode.OK, update.status)
+        assertTrue(update.body<Recipe>().canEdit)
+
+        assertEquals(HttpStatusCode.Forbidden, create(eve, query = "householdId=$home").status)
+        assertEquals(HttpStatusCode.NotFound, jsonClient.get("/recipes/${created.id}") { bearerAuth(token(eve)) }.status)
     }
 
     @Test
@@ -179,11 +233,17 @@ class RecipeAPIIT : KoinTest {
     }
 
     @Test
-    fun `another user can read a recipe but not update or delete it`() = testApplication {
+    fun `others can't see a private recipe, and can read but not change a public one`() = testApplication {
         setupTestApplication()
         val created: Recipe = create(alice).body()
 
-        assertEquals(HttpStatusCode.OK, jsonClient.get("/recipes/${created.id}") { bearerAuth(token(bob)) }.status)
+        assertEquals(HttpStatusCode.NotFound, jsonClient.get("/recipes/${created.id}") { bearerAuth(token(bob)) }.status)
+        assertEquals(HttpStatusCode.NotFound, jsonClient.delete("/recipes/${created.id}") { bearerAuth(token(bob)) }.status)
+
+        setSharing(alice, created.id, RecipeSharingRequest(null, isPublic = true))
+        val read = jsonClient.get("/recipes/${created.id}") { bearerAuth(token(bob)) }
+        assertEquals(HttpStatusCode.OK, read.status)
+        assertFalse(read.body<Recipe>().canEdit)
 
         val update = jsonClient.put("/recipes/${created.id}") {
             contentType(ContentType.Application.Json)
@@ -192,6 +252,7 @@ class RecipeAPIIT : KoinTest {
         }
         assertEquals(HttpStatusCode.Forbidden, update.status)
         assertEquals(HttpStatusCode.Forbidden, jsonClient.delete("/recipes/${created.id}") { bearerAuth(token(bob)) }.status)
+        assertEquals(HttpStatusCode.Forbidden, setSharing(bob, created.id, RecipeSharingRequest(null, isPublic = false)).status)
 
         val unchanged: Recipe = jsonClient.get("/recipes/${created.id}") { bearerAuth(token(alice)) }.body()
         assertEquals("Spaghetti Bolognese", unchanged.name)
@@ -238,14 +299,184 @@ class RecipeAPIIT : KoinTest {
     }
 
     @Test
-    fun `recipe stays when its creator deletes their account`() = testApplication {
+    fun `a household's recipe stays with it when its creator deletes their account`() = testApplication {
         setupTestApplication()
-        val created: Recipe = create(alice).body()
+        val home = household(alice, bob)
+        val shared: Recipe = create(alice, query = "householdId=$home").body()
+        val personal: Recipe = create(alice, query = "householdId=").body()
 
+        HouseholdRepository().removeMemberFromAll(alice)
         UserRepository().delete(alice)
 
-        val fetched: Recipe = jsonClient.get("/recipes/${created.id}") { bearerAuth(token(bob)) }.body()
+        val fetched: Recipe = jsonClient.get("/recipes/${shared.id}") { bearerAuth(token(bob)) }.body()
         assertNull(fetched.createdBy)
+        assertEquals(bob.toString(), fetched.ownerId)
+        assertTrue(fetched.canEdit)
+        // Personal recipes go with the account
+        assertNull(RecipeRepository().get(UUID.fromString(personal.id)))
+    }
+
+    @Test
+    fun `when the last member leaves, the household's recipes and saves become theirs`() = testApplication {
+        setupTestApplication()
+        val home = household(alice)
+        val own: Recipe = create(alice, query = "householdId=$home").body()
+        val bobs: Recipe = create(bob, query = "public=true").body()
+        save(alice, bobs.id, home)
+
+        HouseholdRepository().removeMember(home, alice)
+
+        val mine: List<RecipeSummary> = jsonClient.get("/recipes") { bearerAuth(token(alice)) }.body()
+        assertEquals(setOf(own.id, bobs.id), mine.map { it.id }.toSet())
+        assertTrue(mine.single { it.id == bobs.id }.savedPersonally)
+        assertNull(mine.single { it.id == own.id }.householdId)
+    }
+
+    @Test
+    fun `any member can make it public, only the owner can move it`() = testApplication {
+        setupTestApplication()
+        val home = household(alice, bob)
+        val other = household(alice)
+        val created: Recipe = create(alice, query = "householdId=$home").body()
+
+        val madePublic = setSharing(bob, created.id, RecipeSharingRequest(home.toString(), isPublic = true))
+        assertEquals(HttpStatusCode.OK, madePublic.status)
+        assertTrue(madePublic.body<Recipe>().isPublic)
+
+        assertEquals(HttpStatusCode.Forbidden, setSharing(bob, created.id, RecipeSharingRequest(null, isPublic = true)).status)
+        assertEquals(HttpStatusCode.Forbidden, setSharing(alice, created.id, RecipeSharingRequest(UUID.randomUUID().toString(), isPublic = true)).status)
+
+        val moved: Recipe = setSharing(alice, created.id, RecipeSharingRequest(other.toString(), isPublic = false)).body()
+        assertEquals(other.toString(), moved.householdId)
+        assertEquals(HttpStatusCode.NotFound, jsonClient.get("/recipes/${created.id}") { bearerAuth(token(bob)) }.status)
+    }
+
+    @Test
+    fun `discover shows other households' public recipes, which can be saved to a household`() = testApplication {
+        setupTestApplication()
+        val home = household(bob, eve)
+        val public: Recipe = create(alice, recipe("Pancakes"), "public=true").body()
+        create(alice, recipe("Secret"))
+        create(bob, recipe("Bob's public"), "householdId=$home&public=true")
+
+        val discovered: List<RecipeSummary> = jsonClient.get("/recipes/discover") { bearerAuth(token(bob)) }.body()
+        assertEquals(listOf("Pancakes"), discovered.map { it.name })
+        // Not your own
+        assertEquals(listOf("Bob's public"), jsonClient.get("/recipes/discover") { bearerAuth(token(alice)) }.body<List<RecipeSummary>>().map { it.name })
+
+        val saved = save(bob, public.id, home)
+        assertEquals(HttpStatusCode.OK, saved.status)
+        assertEquals(listOf(home.toString()), saved.body<Recipe>().savedHouseholdIds)
+        // Saving twice is harmless; a household that isn't yours is refused
+        assertEquals(HttpStatusCode.OK, save(bob, public.id, home).status)
+        assertEquals(HttpStatusCode.Forbidden, save(alice, public.id, home).status)
+
+        // Eve shares Bob's household, so she has it too, read-only
+        val eves: List<RecipeSummary> = jsonClient.get("/recipes") { bearerAuth(token(eve)) }.body()
+        assertEquals(listOf("Bob's public", "Pancakes"), eves.map { it.name })
+        assertFalse(eves[1].canEdit)
+
+        // Made private: gone for those who saved it, back when it's public again
+        setSharing(alice, public.id, RecipeSharingRequest(null, isPublic = false))
+        assertEquals(listOf("Bob's public"), jsonClient.get("/recipes") { bearerAuth(token(eve)) }.body<List<RecipeSummary>>().map { it.name })
+        setSharing(alice, public.id, RecipeSharingRequest(null, isPublic = true))
+        assertEquals(2, jsonClient.get("/recipes") { bearerAuth(token(eve)) }.body<List<RecipeSummary>>().size)
+
+        val unsave = jsonClient.delete("/recipes/${public.id}/save?householdId=$home") { bearerAuth(token(eve)) }
+        assertEquals(HttpStatusCode.NoContent, unsave.status)
+        assertEquals(listOf("Bob's public"), jsonClient.get("/recipes") { bearerAuth(token(bob)) }.body<List<RecipeSummary>>().map { it.name })
+        // A private recipe can't be saved
+        assertEquals(HttpStatusCode.NotFound, save(bob, create(alice, recipe("Private")).body<Recipe>().id, home).status)
+    }
+
+    @Test
+    fun `a deleted recipe stays 14 days for those who saved it, who can save a copy`() = testApplication {
+        setupTestApplication()
+        val home = household(bob)
+        val public: Recipe = create(alice, recipe("Pancakes"), "public=true").body()
+        save(bob, public.id, home)
+        // Alice's own meal plan loses the meal at once; nobody else's does
+        val alicesPlan = UUID.randomUUID()
+        val bobsPlan = UUID.randomUUID()
+        MealPlanRepository().create(alicesPlan, alice, null, LocalDate.of(2026, 10, 20), 7, 2)
+        MealPlanRepository().create(bobsPlan, bob, home, LocalDate.of(2026, 10, 20), 7, 2)
+        listOf(alicesPlan, bobsPlan).forEach {
+            MealPlanRepository().setEntry(it, LocalDate.of(2026, 10, 20), "lunch", PlannedMeal(UUID.fromString(public.id), null, 2, false))
+        }
+
+        assertEquals(HttpStatusCode.NoContent, jsonClient.delete("/recipes/${public.id}") { bearerAuth(token(alice)) }.status)
+
+        assertEquals(HttpStatusCode.NotFound, jsonClient.get("/recipes/${public.id}") { bearerAuth(token(alice)) }.status)
+        assertTrue(jsonClient.get("/recipes") { bearerAuth(token(alice)) }.body<List<RecipeSummary>>().isEmpty())
+        assertTrue(jsonClient.get("/recipes/discover") { bearerAuth(token(eve)) }.body<List<RecipeSummary>>().isEmpty())
+        assertTrue(MealPlanRepository().get(alicesPlan, alice)!!.entries.isEmpty())
+        assertEquals(1, MealPlanRepository().get(bobsPlan, bob)!!.entries.size)
+
+        val kept: Recipe = jsonClient.get("/recipes/${public.id}") { bearerAuth(token(bob)) }.body()
+        assertTrue(kept.availableUntil != null)
+        assertFalse(kept.canEdit)
+        // Others can no longer find or save it
+        assertEquals(HttpStatusCode.NotFound, save(eve, public.id, null).status)
+
+        val copy = jsonClient.post("/recipes/${public.id}/copy?householdId=$home") { bearerAuth(token(bob)) }
+        assertEquals(HttpStatusCode.Created, copy.status)
+        val copied: Recipe = copy.body()
+        assertEquals(home.toString(), copied.householdId)
+        assertFalse(copied.isPublic)
+        assertTrue(copied.canEdit)
+        assertEquals(public.ingredients, copied.ingredients)
+        // The copy replaces the saved link
+        assertEquals(listOf(copied.id), jsonClient.get("/recipes") { bearerAuth(token(bob)) }.body<List<RecipeSummary>>().map { it.id })
+
+        assertEquals(0, RecipeRepository().purgeDeleted(Instant.now().plus(Duration.ofDays(13))))
+        assertEquals(1, RecipeRepository().purgeDeleted(Instant.now().plus(Duration.ofDays(15))))
+        assertNull(RecipeRepository().get(UUID.fromString(public.id)))
+        assertTrue(MealPlanRepository().get(bobsPlan, bob)!!.entries.isEmpty())
+    }
+
+    @Test
+    fun `a recipe nobody saved is deleted at once`() = testApplication {
+        setupTestApplication()
+        val public: Recipe = create(alice, recipe("Pancakes"), "public=true").body()
+
+        jsonClient.delete("/recipes/${public.id}") { bearerAuth(token(alice)) }
+
+        assertNull(RecipeRepository().get(UUID.fromString(public.id)))
+    }
+
+    private suspend fun ApplicationTestBuilder.setSharing(user: UUID, id: String, request: RecipeSharingRequest): HttpResponse =
+        jsonClient.put("/recipes/$id/sharing") {
+            contentType(ContentType.Application.Json)
+            bearerAuth(token(user))
+            setBody(request)
+        }
+
+    private suspend fun ApplicationTestBuilder.save(user: UUID, id: String, householdId: UUID?): HttpResponse =
+        jsonClient.put("/recipes/$id/save?householdId=${householdId ?: ""}") { bearerAuth(token(user)) }
+
+    @Test
+    fun `import goes to the chosen household and skips names already there`() = testApplication {
+        setupTestApplication()
+        val home = household(alice, bob)
+        val pancakes = """{"name": "Pancakes", "servings": 2, "ingredients": [{"amount": 2, "unit": null, "name": "egg"}]}"""
+        jsonClient.post("/recipes/import?householdId=$home") {
+            contentType(ContentType.Application.Json)
+            bearerAuth(token(alice))
+            setBody(pancakes)
+        }
+
+        val again: RecipeImportResponse = jsonClient.post("/recipes/import?householdId=$home") {
+            contentType(ContentType.Application.Json)
+            bearerAuth(token(bob))
+            setBody(pancakes)
+        }.body()
+
+        assertEquals(listOf("Pancakes"), again.skipped)
+        assertEquals(HttpStatusCode.Forbidden, jsonClient.post("/recipes/import?householdId=$home") {
+            contentType(ContentType.Application.Json)
+            bearerAuth(token(eve))
+            setBody(pancakes)
+        }.status)
     }
 
     @Test

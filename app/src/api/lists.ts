@@ -1,4 +1,4 @@
-import apiClient from './client';
+import apiClient, { type RequestOptions } from './client';
 import type { AddRecipeToListRequest, AddRecipeToListResponse, CreateListRequest, GroceryList } from './types';
 
 export const listsApi = {
@@ -12,18 +12,19 @@ export const listsApi = {
     return response.data;
   },
 
-  create: async (data: CreateListRequest): Promise<GroceryList> => {
-    const response = await apiClient.post<GroceryList>('/lists', data);
+  // With an ID made on the device, sending it again returns the same list
+  create: async (data: CreateListRequest, options?: RequestOptions): Promise<GroceryList> => {
+    const response = await apiClient.post<GroceryList>('/lists', data, options);
     return response.data;
   },
 
-  update: async (id: string, name: string): Promise<void> => {
-    await apiClient.patch(`/lists/${id}`, { name });
+  update: async (id: string, name: string, options?: RequestOptions): Promise<void> => {
+    await apiClient.patch(`/lists/${id}`, { name }, options);
   },
 
   // householdId null makes the list personal again
-  setHousehold: async (id: string, householdId: string | null): Promise<GroceryList> => {
-    const response = await apiClient.put<GroceryList>(`/lists/${id}/household`, { householdId });
+  setHousehold: async (id: string, householdId: string | null, options?: RequestOptions): Promise<GroceryList> => {
+    const response = await apiClient.put<GroceryList>(`/lists/${id}/household`, { householdId }, options);
     return response.data;
   },
 
@@ -33,7 +34,7 @@ export const listsApi = {
     return response.data;
   },
 
-  delete: async (id: string): Promise<void> => {
-    await apiClient.delete(`/lists/${id}`);
+  delete: async (id: string, options?: RequestOptions): Promise<void> => {
+    await apiClient.delete(`/lists/${id}`, options);
   },
 };

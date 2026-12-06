@@ -79,9 +79,9 @@ class RecipeToListAPIIT : KoinTest {
         transaction {
             SchemaUtils.create(
                 UserTable, HouseholdTable, HouseholdMemberTable, GroceryListTable, ItemTable,
-                RecipeTable, RecipeIngredientTable, RecipeStepTable, RecipeTagTable, MealPlanTable, MealPlanEntryTable, PantryItemTable
+                RecipeTable, RecipeIngredientTable, RecipeStepTable, RecipeTagTable, RecipeSaveTable, MealPlanTable, MealPlanEntryTable, PantryItemTable
             )
-            listOf(RecipeTagTable, RecipeStepTable, RecipeIngredientTable, RecipeTable, ItemTable, GroceryListTable,
+            listOf(RecipeSaveTable, RecipeTagTable, RecipeStepTable, RecipeIngredientTable, RecipeTable, ItemTable, GroceryListTable,
                 HouseholdMemberTable, HouseholdTable, UserTable).forEach { it.deleteAll() }
         }
         listOf(alice, bob).forEach { UserRepository().create(it, "$it@example.com", "hash", UUID.randomUUID()) }
@@ -130,8 +130,8 @@ class RecipeToListAPIIT : KoinTest {
         )
     )
 
-    private suspend fun ApplicationTestBuilder.createRecipe(user: UUID): String =
-        jsonClient.post("/recipes") {
+    private suspend fun ApplicationTestBuilder.createRecipe(user: UUID, public: Boolean = true): String =
+        jsonClient.post("/recipes?public=$public") {
             contentType(ContentType.Application.Json)
             bearerAuth(token(user))
             setBody(bolognese)
@@ -150,6 +150,16 @@ class RecipeToListAPIIT : KoinTest {
             bearerAuth(token(user))
             setBody(request)
         }
+
+    @Test
+    fun `another household's private recipe can't be added`() = testApplication {
+        setupTestApplication()
+        val recipeId = createRecipe(bob, public = false)
+        val list = createList(alice)
+
+        assertEquals(HttpStatusCode.NotFound, addRecipe(alice, list.id, AddRecipeToListRequest(recipeId)).status)
+        assertEquals(HttpStatusCode.OK, addRecipe(bob, createList(bob).id, AddRecipeToListRequest(recipeId)).status)
+    }
 
     @Test
     fun `adds the recipe's ingredients, scaled, without optional ones by default`() = testApplication {

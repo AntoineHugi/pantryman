@@ -12,9 +12,22 @@ class GroceryListService(
     fun getById(id: UUID, userID: UUID): GroceryList? = repo.getById(id, userID)
 
     // The route checks that the user belongs to householdId
-    fun create(name: String, userID: UUID, householdId: UUID? = null): GroceryList {
-        val newId = UUID.randomUUID()
-        return repo.create(newId, name, userID, householdId)
+    fun create(name: String, userID: UUID, householdId: UUID? = null): GroceryList =
+        repo.create(UUID.randomUUID(), name, userID, householdId)
+
+    /**
+     * Creates a list with the ID the app gave it (made offline). Sending it again returns the
+     * existing list and false, so a retry is harmless. Another user's ID is a 400.
+     */
+    fun createWithId(clientId: String, name: String, userID: UUID, householdId: UUID?): Pair<GroceryList, Boolean> {
+        val id = try {
+            UUID.fromString(clientId)
+        } catch (e: IllegalArgumentException) {
+            throw IllegalArgumentException("Invalid list ID")
+        }
+        repo.getById(id, userID)?.let { return it to false }
+        if (repo.exists(id)) throw IllegalArgumentException("List ID already in use")
+        return repo.create(id, name, userID, householdId) to true
     }
 
     fun update(id: UUID, newName: String, userID: UUID): Boolean {

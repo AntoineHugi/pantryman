@@ -59,9 +59,11 @@ fun Application.groceriesApi() {
                 post {
                     val request = call.receive<CreateGroceryListRequest>()
                     val householdId = call.requireMemberHouseholdId(request.householdId)
-                    val created = groceryListService.create(request.name, call.userId, householdId)
+                    val (created, isNew) = request.id
+                        ?.let { groceryListService.createWithId(it, request.name, call.userId, householdId) }
+                        ?: (groceryListService.create(request.name, call.userId, householdId) to true)
                     val createdId = UUID.fromString(created.id)
-                    pantryService.addDefaults(createdId, pantryService.scopeOf(created), request.defaultItemIds)
+                    if (isNew) pantryService.addDefaults(createdId, pantryService.scopeOf(created), request.defaultItemIds)
                     call.respond(HttpStatusCode.Created, groceryListService.getById(createdId, call.userId) ?: created)
                 }
                 get {
@@ -112,7 +114,7 @@ fun Application.groceriesApi() {
                             throw IllegalArgumentException("Invalid recipeId")
                         }
                         val result = recipeListService.addRecipe(
-                            listId, recipeId, request.servings, request.ingredientIndexes,
+                            listId, recipeId, call.userId, request.servings, request.ingredientIndexes,
                             skipNames = pantryService.stapleNames(pantryService.scopeOf(list))
                         )
                             ?: throw NotFoundException("Recipe not found")

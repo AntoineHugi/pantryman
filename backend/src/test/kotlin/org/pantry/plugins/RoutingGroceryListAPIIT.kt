@@ -45,6 +45,7 @@ import org.pantry.postgres.tables.MealPlanTable
 import org.pantry.postgres.tables.PantryItemTable
 import org.pantry.postgres.tables.RecipeIngredientTable
 import org.pantry.postgres.tables.RecipeStepTable
+import org.pantry.postgres.tables.RecipeSaveTable
 import org.pantry.postgres.tables.RecipeTable
 import org.pantry.postgres.tables.RecipeTagTable
 import org.pantry.postgres.tables.GroceryListTable
@@ -90,7 +91,7 @@ class RoutingGroceriesApiIT : KoinTest {
         transaction {
             SchemaUtils.create(
                 UserTable, HouseholdTable, HouseholdMemberTable, GroceryListTable, ItemTable,
-                RecipeTable, RecipeIngredientTable, RecipeStepTable, RecipeTagTable, MealPlanTable, MealPlanEntryTable, PantryItemTable
+                RecipeTable, RecipeIngredientTable, RecipeStepTable, RecipeTagTable, RecipeSaveTable, MealPlanTable, MealPlanEntryTable, PantryItemTable
             )
         }
         createUser(testUserId)
@@ -446,6 +447,32 @@ class RoutingGroceriesApiIT : KoinTest {
             header("Authorization", "Bearer $testToken")
             setBody(request)
         }
+
+    private suspend fun ApplicationTestBuilder.postList(request: CreateGroceryListRequest, token: String = testToken): HttpResponse =
+        jsonClient.post("/lists") {
+            contentType(ContentType.Application.Json)
+            header("Authorization", "Bearer $token")
+            setBody(request)
+        }
+
+    @Test
+    fun `POST list keeps a client-made ID, and a retry returns the same list`() = testApplication {
+        setupTestApplication()
+        val clientId = UUID.randomUUID().toString()
+
+        val first = postList(CreateGroceryListRequest(name = "Offline", id = clientId))
+        val retry = postList(CreateGroceryListRequest(name = "Offline", id = clientId))
+
+        assertEquals(HttpStatusCode.Created, first.status)
+        assertEquals(clientId, first.body<GroceryList>().id)
+        assertEquals(clientId, retry.body<GroceryList>().id)
+        assertEquals(1, groceryListRepo.getAll(testUserId).size)
+
+        // Another user can't take the ID over
+        val otherUserId = UUID.randomUUID().also { createUser(it) }
+        assertEquals(HttpStatusCode.BadRequest, postList(CreateGroceryListRequest(name = "Mine", id = clientId), generateTestToken(otherUserId)).status)
+        assertEquals(HttpStatusCode.BadRequest, postList(CreateGroceryListRequest(name = "Bad", id = "nope")).status)
+    }
 
     @Test
     fun `POST item keeps a client-made ID, and a retry with it doesn't add the item twice`() = testApplication {

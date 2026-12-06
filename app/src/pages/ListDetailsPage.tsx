@@ -104,10 +104,8 @@ function ListDetailsPage() {
   const handleSaveName = (e: React.FormEvent) => {
     e.preventDefault();
     if (!editedName.trim()) return;
-    renameList.mutate(editedName.trim(), {
-      onSuccess: () => setIsEditingName(false),
-      onError: showError("Could not rename the list"),
-    });
+    renameList.mutate(editedName.trim(), { onError: showError("Could not rename the list") });
+    setIsEditingName(false);
   };
 
   const handleShareChange = (householdId: string) => {
@@ -126,12 +124,11 @@ function ListDetailsPage() {
       danger: true,
     });
     if (!confirmed) return;
-    // Leave first, so this page doesn't refetch the deleted list. mutateAsync, because
-    // mutate's callbacks don't run once the page is gone.
+    // Leave first, so this page doesn't refetch the deleted list. Works offline: the list is gone
+    // at once and deleted on the server once it answers.
     navigate("/lists", { replace: true });
-    deleteList
-      .mutateAsync(list.id)
-      .then(() => toast({ message: `Deleted "${list.name}"` }), showError("Could not delete the list"));
+    deleteList.mutate(list.id);
+    toast({ message: `Deleted "${list.name}"` });
   };
 
   const renderItem = (item: Item) => (
@@ -163,7 +160,7 @@ function ListDetailsPage() {
               maxLength={100}
               autoFocus
             />
-            <button type="submit" className="btn btn-primary btn-small" disabled={renameList.isPending || !editedName.trim()}>
+            <button type="submit" className="btn btn-primary btn-small" disabled={!editedName.trim()}>
               Save
             </button>
             <button type="button" className="btn btn-secondary btn-small" onClick={() => setIsEditingName(false)}>
@@ -202,7 +199,6 @@ function ListDetailsPage() {
             className="form-input"
             value={list.householdId ?? ""}
             onChange={(e) => handleShareChange(e.target.value)}
-            disabled={setListHousehold.isPending}
             aria-label="Share with"
           >
             <option value="">Personal (only me)</option>
@@ -259,7 +255,7 @@ function ListDetailsPage() {
       )}
 
       <div className="page-footer-actions">
-        <button className="btn btn-danger-outline btn-small" onClick={handleDeleteList} disabled={deleteList.isPending}>
+        <button className="btn btn-danger-outline btn-small" onClick={handleDeleteList}>
           Delete list
         </button>
       </div>

@@ -2,6 +2,7 @@ package org.pantry.repositories
 
 import org.jetbrains.exposed.sql.*
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
+import org.jetbrains.exposed.sql.SqlExpressionBuilder.inSubQuery
 import org.jetbrains.exposed.sql.transactions.transaction
 import org.pantry.models.Household
 import org.pantry.models.HouseholdMember
@@ -9,6 +10,8 @@ import org.pantry.postgres.tables.GroceryListTable
 import org.pantry.postgres.tables.HouseholdMemberTable
 import org.pantry.postgres.tables.HouseholdTable
 import org.pantry.postgres.tables.MealPlanTable
+import org.pantry.postgres.tables.RecipeSaveTable
+import org.pantry.postgres.tables.RecipeTable
 import org.pantry.postgres.tables.UserTable
 import java.time.Instant
 import java.util.UUID
@@ -112,6 +115,18 @@ class HouseholdRepository {
             MealPlanTable.update({ MealPlanTable.householdId eq householdId }) {
                 it[MealPlanTable.householdId] = null
             }
+            // Its recipes become the last member's own (they own them by now), and so do the recipes it saved
+            RecipeTable.update({ RecipeTable.householdId eq householdId }) {
+                it[RecipeTable.householdId] = null
+            }
+            val savedPersonally = RecipeSaveTable.select(RecipeSaveTable.recipeId).where { RecipeSaveTable.userId eq userId }
+            RecipeSaveTable.deleteWhere {
+                (RecipeSaveTable.householdId eq householdId) and (RecipeSaveTable.recipeId inSubQuery savedPersonally)
+            }
+            RecipeSaveTable.update({ RecipeSaveTable.householdId eq householdId }) {
+                it[RecipeSaveTable.householdId] = null
+                it[RecipeSaveTable.userId] = userId
+            }
             HouseholdTable.deleteWhere { HouseholdTable.id eq householdId }
         } else {
             if (heir != ownerId) {
@@ -128,6 +143,9 @@ class HouseholdRepository {
                 (MealPlanTable.householdId eq householdId) and (MealPlanTable.userId eq userId)
             }) {
                 it[MealPlanTable.userId] = heir
+            }
+            RecipeTable.update({ (RecipeTable.householdId eq householdId) and (RecipeTable.ownerId eq userId) }) {
+                it[RecipeTable.ownerId] = heir
             }
         }
         true

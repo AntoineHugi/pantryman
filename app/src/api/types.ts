@@ -53,6 +53,8 @@ export interface User {
     householdId?: string | null;
     // Pantry defaults to put on the new list; omitted = all of them
     defaultItemIds?: string[];
+    // Made by the app, so a list created offline keeps its ID
+    id?: string;
   }
 
   export interface HouseholdMember {
@@ -95,8 +97,9 @@ export interface User {
     added: number;
     merged: number;
   }
-  // Recipes are shared with every user; only the creator (createdBy) can edit or delete one.
-  // The format is in docs/recipe-format.md.
+  // A recipe belongs to a household (or is personal), like a list: its members can edit it. A public
+  // one shows in everyone's Discover tab, and other households can save it. The format is in
+  // docs/recipe-format.md.
   export interface RecipeIngredient {
     name: string;
     // null for "salt to taste"
@@ -112,6 +115,18 @@ export interface User {
     id: string;
     // null once the creator has deleted their account
     createdBy: string | null;
+    // The fields below are missing from recipes cached by older versions of the app
+    ownerId?: string;
+    // null for a personal recipe
+    householdId?: string | null;
+    isPublic?: boolean;
+    // Owner or member of its household
+    canEdit?: boolean;
+    // Saved from Discover by these households of the user's, or by the user (personal)
+    savedHouseholdIds?: string[];
+    savedPersonally?: boolean;
+    // Set once its owner deleted it: those who saved it keep it (and can save a copy) until then
+    availableUntil?: string | null;
     name: string;
     servings: number;
     description?: string | null;
@@ -138,6 +153,12 @@ export interface User {
     ingredients: RecipeIngredient[];
     steps: string[];
     notes?: string | null;
+  }
+
+  export interface RecipeSharingRequest {
+    // null = personal; only the owner can change it
+    householdId: string | null;
+    isPublic: boolean;
   }
 
   export interface RecipeImportResponse {
@@ -187,6 +208,8 @@ export interface User {
     startDate: string;
     days: number;
     householdId: string | null;
+    // Made by the app, so a plan created offline keeps its ID
+    id?: string;
   }
 
   export interface ConfirmMealPlanResponse {

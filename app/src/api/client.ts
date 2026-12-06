@@ -32,6 +32,11 @@ apiClient.interceptors.response.use(
   }
 );
 
+// Per-request options of the API modules: queued changes (offlineQueue.ts) give up waiting after a while
+export interface RequestOptions {
+  timeout?: number;
+}
+
 // Extracts the backend's `{ error: "..." }` message from a failed request.
 export function getErrorMessage(err: unknown, fallback: string): string {
   if (axios.isAxiosError<{ error?: string }>(err)) {

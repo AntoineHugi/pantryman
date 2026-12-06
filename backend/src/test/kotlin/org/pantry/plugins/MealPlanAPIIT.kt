@@ -68,9 +68,9 @@ class MealPlanAPIIT : KoinTest {
         transaction {
             SchemaUtils.create(
                 UserTable, HouseholdTable, HouseholdMemberTable, GroceryListTable, ItemTable,
-                RecipeTable, RecipeIngredientTable, RecipeStepTable, RecipeTagTable, MealPlanTable, MealPlanEntryTable, PantryItemTable
+                RecipeTable, RecipeIngredientTable, RecipeStepTable, RecipeTagTable, RecipeSaveTable, MealPlanTable, MealPlanEntryTable, PantryItemTable
             )
-            listOf(MealPlanEntryTable, MealPlanTable, RecipeTagTable, RecipeStepTable, RecipeIngredientTable, RecipeTable,
+            listOf(MealPlanEntryTable, MealPlanTable, RecipeSaveTable, RecipeTagTable, RecipeStepTable, RecipeIngredientTable, RecipeTable,
                 ItemTable, GroceryListTable, HouseholdMemberTable, HouseholdTable, UserTable).forEach { it.deleteAll() }
         }
         listOf(alice, bob, eve).forEach { UserRepository().create(it, "$it@example.com", "hash", UUID.randomUUID()) }
@@ -111,8 +111,9 @@ class MealPlanAPIIT : KoinTest {
             install(io.ktor.client.plugins.contentnegotiation.ContentNegotiation) { json() }
         }
 
+    // Public, so every user in these tests can plan it
     private suspend fun ApplicationTestBuilder.recipe(name: String, vararg ingredients: RecipeIngredient): String =
-        jsonClient.post("/recipes") {
+        jsonClient.post("/recipes?public=true") {
             contentType(ContentType.Application.Json)
             bearerAuth(token(alice))
             setBody(RecipeInput(name = name, servings = 2, ingredients = ingredients.toList()))
@@ -399,6 +400,52 @@ class MealPlanAPIIT : KoinTest {
         jsonClient.post("/meal-plans/$planId/confirm") { bearerAuth(token(user)) }
 
     @Test
+    fun `a plan created offline keeps its ID, and retries of creating it or adding a day change nothing`() = testApplication {
+        setupTestApplication()
+        val clientId = UUID.randomUUID().toString()
+        val request = CreateMealPlanRequest("2026-10-20", 7, null, id = clientId)
+        repeat(2) {
+            val response = jsonClient.post("/meal-plans") {
+                contentType(ContentType.Application.Json)
+                bearerAuth(token(alice))
+                setBody(request)
+            }
+            assertEquals(clientId, response.body<MealPlan>().id)
+        }
+        val bobs = jsonClient.post("/meal-plans") {
+            contentType(ContentType.Application.Json)
+            bearerAuth(token(bob))
+            setBody(request)
+        }
+        assertEquals(HttpStatusCode.BadRequest, bobs.status)
+
+        repeat(2) {
+            jsonClient.post("/meal-plans/$clientId/days") {
+                contentType(ContentType.Application.Json)
+                bearerAuth(token(alice))
+                setBody(AddDayRequest("2026-10-27"))
+            }
+        }
+        assertEquals("2026-10-27", plan(alice, clientId).body<MealPlan>().endDate)
+        // Older apps send no date: always one more day
+        addDay(alice, clientId)
+        assertEquals(9, plan(alice, clientId).body<MealPlan>().days)
+    }
+
+    @Test
+    fun `another household's private recipe can't be planned`() = testApplication {
+        setupTestApplication()
+        val privateRecipe = jsonClient.post("/recipes") {
+            contentType(ContentType.Application.Json)
+            bearerAuth(token(bob))
+            setBody(RecipeInput(name = "Bob's", servings = 2, ingredients = listOf(RecipeIngredient("egg", 1.0))))
+        }.body<Recipe>().id
+        val plan = createPlan(alice)
+
+        assertEquals(HttpStatusCode.BadRequest, setMeal(alice, plan.id, "2026-10-20", "lunch", privateRecipe).status)
+    }
+
+    @Test
     fun `a plan needs no people, each meal has its own`() = testApplication {
         setupTestApplication()
         val soup = recipe("Soup", RecipeIngredient("water", 1.0, "l"))
@@ -474,7 +521,9 @@ class MealPlanAPIIT : KoinTest {
         val plan = createPlan(alice)
 
         assertEquals(HttpStatusCode.BadRequest, removeDay(alice, plan.id, "2026-10-23").status)
-        assertEquals(HttpStatusCode.BadRequest, removeDay(alice, plan.id, "2026-10-27").status)
+        // A day that isn't in the plan (any more): nothing to do, so a retry is harmless
+        assertEquals(HttpStatusCode.OK, removeDay(alice, plan.id, "2026-10-27").status)
+        assertEquals(7, plan(alice, plan.id).body<MealPlan>().days)
         assertEquals(HttpStatusCode.BadRequest, removeDay(alice, plan.id, "someday").status)
 
         repeat(6) { removeDay(alice, plan.id, "2026-10-2${it}") }

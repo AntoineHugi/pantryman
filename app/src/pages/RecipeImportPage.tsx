@@ -3,7 +3,9 @@ import { Link } from "react-router-dom";
 import { getErrorMessage } from "../api/client";
 import type { RecipeImportResponse } from "../api/types";
 import BackLink from "../components/BackLink";
+import RecipeSharingFields from "../components/RecipeSharingFields";
 import SlowServerNotice from "../components/SlowServerNotice";
+import { useHouseholds } from "../hooks/useHouseholds";
 import { useImportRecipes } from "../hooks/useRecipes";
 import "../App.css";
 
@@ -14,6 +16,10 @@ function RecipeImportPage() {
   const [parseError, setParseError] = useState<string | null>(null);
   const [result, setResult] = useState<RecipeImportResponse | null>(null);
   const importRecipes = useImportRecipes();
+  // Imported recipes are private; each can be made public on its page
+  const { data: households = [] } = useHouseholds();
+  const [chosenHouseholdId, setChosenHouseholdId] = useState<string | null | undefined>(undefined);
+  const householdId = chosenHouseholdId !== undefined ? chosenHouseholdId : households[0]?.id ?? null;
 
   const handleFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -34,7 +40,7 @@ function RecipeImportPage() {
       return;
     }
     setParseError(null);
-    importRecipes.mutate(parsed, {
+    importRecipes.mutate({ file: parsed, householdId }, {
       onSuccess: (response) => {
         setResult(response);
         setText("");
@@ -47,8 +53,8 @@ function RecipeImportPage() {
       <BackLink to="/recipes" label="Recipes" />
       <h1>Import recipes</h1>
       <p className="page-intro">
-        Choose a recipe file (.json), or paste its contents. A file can hold one recipe or several. Recipes you already
-        added under the same name are skipped.
+        Choose a recipe file (.json), or paste its contents. A file can hold one recipe or several. Recipes already
+        there under the same name are skipped. Imported recipes are private; make one public on its page.
       </p>
 
       {result && (
@@ -90,6 +96,7 @@ function RecipeImportPage() {
             placeholder={'{ "formatVersion": 1, "name": "…", … }'}
           />
         </div>
+        <RecipeSharingFields households={households} householdId={householdId} onHouseholdChange={setChosenHouseholdId} />
         {parseError && <p className="form-error">{parseError}</p>}
         {importRecipes.isError && (
           <p className="form-error">{getErrorMessage(importRecipes.error, "Could not import the recipes")}</p>

@@ -12,7 +12,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import org.koin.ktor.ext.inject
-import org.pantry.models.Recipe
+import org.pantry.models.RecipeSharingRequest
 import org.pantry.models.RecipeInput
 import org.pantry.services.RecipeService
 import java.util.UUID
@@ -36,44 +36,71 @@ private fun parseRecipeFile(body: JsonElement): List<RecipeInput> {
 fun Application.recipesApi() {
     val recipeService by inject<RecipeService>()
 
-    // Every user can read every recipe; only its creator can change it
-    fun ApplicationCall.requireOwnRecipe(): Recipe {
-        val recipe = recipeService.get(uuidParameter("recipeId")) ?: throw NotFoundException("Recipe not found")
-        if (recipe.createdBy != userId.toString()) {
-            throw ForbiddenException("Only the person who added this recipe can change it")
-        }
-        return recipe
+    // The owner and household members can change a recipe; anyone else gets a 403 (or 404 if they can't see it)
+    fun ApplicationCall.requireEditableRecipe(): UUID {
+        val id = uuidParameter("recipeId")
+        if (recipeService.canEdit(id, userId)) return id
+        recipeService.get(id, userId) ?: throw NotFoundException("Recipe not found")
+        throw ForbiddenException("Only members of the recipe's household can change it")
     }
+
+    // ?householdId=<id>, or ?householdId= (empty) for personal. Missing: the user's first household.
+    fun ApplicationCall.targetScope() = recipeService.scopeFor(request.queryParameters["householdId"], userId)
+
+    // For saving and copying, a missing householdId means personal
+    fun ApplicationCall.saveScope() = recipeService.scopeFor(request.queryParameters["householdId"] ?: "", userId)
 
     routing {
         authenticate("auth-jwt") {
             route("/recipes") {
                 get {
-                    call.respond(recipeService.getAll())
+                    call.respond(recipeService.getAll(call.userId))
+                }
+                // Other households' public recipes
+                get("/discover") {
+                    call.respond(recipeService.discover(call.userId))
                 }
                 post {
                     val request = call.receive<RecipeInput>()
-                    call.respond(HttpStatusCode.Created, recipeService.create(request, call.userId))
+                    val isPublic = call.request.queryParameters["public"] == "true"
+                    call.respond(HttpStatusCode.Created, recipeService.create(request, call.userId, call.targetScope(), isPublic))
                 }
                 post("/import") {
+                    val scope = call.targetScope()
                     val recipes = parseRecipeFile(call.receive<JsonElement>())
-                    call.respond(recipeService.import(recipes, call.userId))
+                    call.respond(recipeService.import(recipes, call.userId, scope))
                 }
                 route("/{recipeId}") {
                     get {
-                        val recipe = recipeService.get(call.uuidParameter("recipeId"))
+                        val recipe = recipeService.get(call.uuidParameter("recipeId"), call.userId)
                             ?: throw NotFoundException("Recipe not found")
                         call.respond(recipe)
                     }
                     put {
-                        val recipe = call.requireOwnRecipe()
+                        val id = call.requireEditableRecipe()
                         val request = call.receive<RecipeInput>()
-                        call.respond(recipeService.update(UUID.fromString(recipe.id), request))
+                        call.respond(recipeService.update(id, request, call.userId))
                     }
                     delete {
-                        val recipe = call.requireOwnRecipe()
-                        recipeService.delete(UUID.fromString(recipe.id))
+                        recipeService.delete(call.requireEditableRecipe())
                         call.respond(HttpStatusCode.NoContent)
+                    }
+                    put("/sharing") {
+                        val id = call.requireEditableRecipe()
+                        val request = call.receive<RecipeSharingRequest>()
+                        call.respond(recipeService.setSharing(id, request.householdId, request.isPublic, call.userId))
+                    }
+                    // Saved from Discover to ?householdId= (empty or missing: personal)
+                    put("/save") {
+                        call.respond(recipeService.save(call.uuidParameter("recipeId"), call.saveScope(), call.userId))
+                    }
+                    delete("/save") {
+                        recipeService.unsave(call.uuidParameter("recipeId"), call.saveScope(), call.userId)
+                        call.respond(HttpStatusCode.NoContent)
+                    }
+                    // A private copy for ?householdId=, e.g. of a saved recipe its owner deleted
+                    post("/copy") {
+                        call.respond(HttpStatusCode.Created, recipeService.copy(call.uuidParameter("recipeId"), call.saveScope(), call.userId))
                     }
                 }
             }

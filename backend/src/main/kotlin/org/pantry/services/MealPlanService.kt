@@ -32,7 +32,17 @@ class MealPlanService(
         val start = parseDate(request.startDate)
         if (request.days !in 1..MAX_DAYS) throw IllegalArgumentException("days must be between 1 and $MAX_DAYS")
         validServings(request.people, "people")
-        val id = UUID.randomUUID()
+        val id = request.id?.let {
+            val clientId = try {
+                UUID.fromString(it)
+            } catch (e: IllegalArgumentException) {
+                throw IllegalArgumentException("Invalid meal plan ID")
+            }
+            // A retry of a create made offline
+            repo.get(clientId, userId)?.let { existing -> return existing }
+            if (repo.exists(clientId)) throw IllegalArgumentException("Meal plan ID already in use")
+            clientId
+        } ?: UUID.randomUUID()
         repo.create(id, userId, householdId, start, request.days, request.people)
         return repo.get(id, userId)!!
     }
@@ -40,12 +50,12 @@ class MealPlanService(
     fun delete(id: UUID, userId: UUID): Boolean = repo.delete(id, userId)
 
     // The route checks access to the plan
-    fun setMeal(plan: MealPlan, slot: MealSlot, recipeId: UUID?, text: String?, servings: Int?, onList: Boolean? = null): MealPlan {
+    fun setMeal(plan: MealPlan, slot: MealSlot, recipeId: UUID?, text: String?, servings: Int?, onList: Boolean? = null, userId: UUID): MealPlan {
         val (date, meal) = validSlot(plan, slot)
         val cleanText = text?.trim()?.ifEmpty { null }
         if ((recipeId == null) == (cleanText == null)) throw IllegalArgumentException("A meal needs a recipe or some text")
         if (cleanText != null && cleanText.length > MAX_TEXT_LENGTH) throw IllegalArgumentException("Text must be at most $MAX_TEXT_LENGTH characters")
-        if (recipeId != null) recipeRepo.get(recipeId) ?: throw IllegalArgumentException("Recipe not found")
+        if (recipeId != null) recipeRepo.getFor(recipeId, userId) ?: throw IllegalArgumentException("Recipe not found")
         val id = UUID.fromString(plan.id)
         val current = plan.entries.find { it.date == date.toString() && it.meal == meal }
         // Changing the number of people doesn't touch the list, so the meal isn't new
@@ -64,8 +74,9 @@ class MealPlanService(
     fun moveMeal(plan: MealPlan, from: MealSlot, to: MealSlot): Boolean =
         repo.move(UUID.fromString(plan.id), validSlot(plan, from), validSlot(plan, to))
 
-    // A new day after the last one
-    fun addDay(plan: MealPlan) {
+    // A new day after the last one. With [date] (that new day), a retry once it's there changes nothing.
+    fun addDay(plan: MealPlan, date: String? = null) {
+        if (date != null && parseDate(date) <= LocalDate.parse(plan.endDate)) return
         if (plan.days >= MAX_DAYS) throw IllegalArgumentException("A plan can have at most $MAX_DAYS days")
         repo.setDays(UUID.fromString(plan.id), LocalDate.parse(plan.startDate), plan.days + 1)
     }
@@ -75,6 +86,8 @@ class MealPlanService(
     fun removeDay(plan: MealPlan, value: String) {
         val date = parseDate(value)
         val start = LocalDate.parse(plan.startDate)
+        // Already gone (a retry)
+        if (date < start || date > LocalDate.parse(plan.endDate)) return
         if (date != start && date != LocalDate.parse(plan.endDate)) {
             throw IllegalArgumentException("Only the first or last day can be removed")
         }

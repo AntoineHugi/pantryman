@@ -5,11 +5,18 @@ import org.jetbrains.exposed.sql.Table
 import org.jetbrains.exposed.sql.javatime.CurrentTimestamp
 import org.jetbrains.exposed.sql.javatime.timestamp
 
-// Shared with every user; only the creator can edit or delete a recipe
+// Like a list: the owner and the members of its household (null = personal) can see and edit it.
+// A public one shows in everyone's Discover tab.
 object RecipeTable : Table("recipes") {
     val id = uuid("id")
     // Null once the creator has deleted their account
     val createdBy = uuid("created_by").references(UserTable.id, onDelete = ReferenceOption.SET_NULL).nullable().index()
+    // The creator, or the member who took over when they left the household
+    val ownerId = uuid("owner_id").references(UserTable.id, onDelete = ReferenceOption.CASCADE).index()
+    val householdId = uuid("household_id").references(HouseholdTable.id, onDelete = ReferenceOption.SET_NULL).nullable().index()
+    val isPublic = bool("is_public").default(false)
+    // Deleted by its owner but still kept for the households that saved it (RecipeRepository.KEEP_DELETED)
+    val deletedAt = timestamp("deleted_at").nullable()
     val name = varchar("name", 200)
     val servings = integer("servings")
     val description = text("description").nullable()
@@ -51,4 +58,15 @@ object RecipeTagTable : Table("recipe_tags") {
     val tag = varchar("tag", 50)
 
     override val primaryKey = PrimaryKey(recipeId, tag)
+}
+
+// Another household's public recipe, saved by a household or, for personal recipes, by one user
+object RecipeSaveTable : Table("recipe_saves") {
+    val id = uuid("id")
+    val recipeId = uuid("recipe_id").references(RecipeTable.id, onDelete = ReferenceOption.CASCADE)
+    val householdId = uuid("household_id").references(HouseholdTable.id, onDelete = ReferenceOption.CASCADE).nullable().index()
+    val userId = uuid("user_id").references(UserTable.id, onDelete = ReferenceOption.CASCADE).nullable().index()
+    val createdAt = timestamp("created_at").defaultExpression(CurrentTimestamp)
+
+    override val primaryKey = PrimaryKey(id)
 }

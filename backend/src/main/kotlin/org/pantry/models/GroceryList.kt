@@ -8,7 +8,9 @@ data class CreateGroceryListRequest(
     // Omit for a personal list
     val householdId: String? = null,
     // The pantry defaults to put on the new list. Omitted (older app versions): all of them.
-    val defaultItemIds: List<String>? = null
+    val defaultItemIds: List<String>? = null,
+    // Made by the app, so a list created offline keeps its ID; sending it again returns the same list
+    val id: String? = null
 )
 
 @Serializable

@@ -2,7 +2,10 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { getErrorMessage } from "../api/client";
 import type { MealPlan } from "../api/types";
+import OfflineBanner from "../components/OfflineBanner";
 import SlowServerNotice from "../components/SlowServerNotice";
+import { useAuth } from "../hooks/useAuth";
+import { useFeedback } from "../hooks/useFeedback";
 import { useHouseholds } from "../hooks/useHouseholds";
 import { useCreateMealPlan, useMealPlans } from "../hooks/useMealPlans";
 import { formatDateRange, today } from "../utils/dates";
@@ -26,6 +29,8 @@ function MealPlansPage() {
   const { data: plans = [], isPending, error } = useMealPlans();
   const { data: households = [] } = useHouseholds();
   const createPlan = useCreateMealPlan();
+  const { userId } = useAuth();
+  const { toast } = useFeedback();
   const [showForm, setShowForm] = useState(false);
   const [startDate, setStartDate] = useState(today());
   const [days, setDays] = useState(7);
@@ -36,10 +41,12 @@ function MealPlansPage() {
   const handleCreate = (e: React.FormEvent) => {
     e.preventDefault();
     if (!startDate) return;
-    createPlan.mutate(
-      { startDate, days, householdId: householdId || null },
-      { onSuccess: (plan) => navigate(`/plans/${plan.id}`) }
+    // Works offline: the plan is created on the server once it answers
+    const plan = createPlan.create(
+      { startDate, days, householdId: householdId || null, userId: userId ?? "" },
+      { onError: (err) => toast({ message: getErrorMessage(err, "Could not create the plan"), isError: true }) }
     );
+    navigate(`/plans/${plan.id}`);
   };
 
   const form = (
@@ -68,10 +75,8 @@ function MealPlansPage() {
           </select>
         </div>
       )}
-      {createPlan.isError && <p className="form-error">{getErrorMessage(createPlan.error, "Could not create the plan")}</p>}
-      <SlowServerNotice active={createPlan.isPending} />
       <div className="form-actions">
-        <button type="submit" className="btn btn-primary" disabled={createPlan.isPending}>Create plan</button>
+        <button type="submit" className="btn btn-primary">Create plan</button>
         <button type="button" className="btn btn-secondary" onClick={() => setShowForm(false)}>Cancel</button>
       </div>
     </form>
@@ -85,7 +90,7 @@ function MealPlansPage() {
       </div>
 
       {error && plans.length === 0 && <p className="form-error">{getErrorMessage(error, "Could not load meal plans")}</p>}
-      {error && plans.length > 0 && <p className="offline-banner">Can't reach the server. Showing the last saved copy.</p>}
+      {plans.length > 0 && <OfflineBanner error={error} />}
       {isPending && (
         <>
           <div className="loading">Loading…</div>

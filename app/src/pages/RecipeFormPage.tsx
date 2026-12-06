@@ -3,8 +3,10 @@ import { useNavigate, useParams } from "react-router-dom";
 import { getErrorMessage } from "../api/client";
 import type { Recipe, RecipeInput } from "../api/types";
 import BackLink from "../components/BackLink";
+import RecipeSharingFields from "../components/RecipeSharingFields";
 import SlowServerNotice from "../components/SlowServerNotice";
 import { useAuth } from "../hooks/useAuth";
+import { useHouseholds } from "../hooks/useHouseholds";
 import { useCreateRecipe, useRecipe, useUpdateRecipe } from "../hooks/useRecipes";
 import { formatIngredientsText, parseIngredientsText } from "../utils/recipeText";
 import "../App.css";
@@ -41,6 +43,12 @@ function RecipeForm({ recipe }: { recipe?: Recipe }) {
   const [notes, setNotes] = useState(recipe?.notes ?? "");
   const [sourceUrl, setSourceUrl] = useState(recipe?.sourceUrl ?? "");
   const [formError, setFormError] = useState<string | null>(null);
+  // A new recipe: which household it belongs to (undefined = the default) and whether it's public.
+  // An existing one changes this on its page.
+  const { data: households = [] } = useHouseholds();
+  const [chosenHouseholdId, setChosenHouseholdId] = useState<string | null | undefined>(undefined);
+  const householdId = chosenHouseholdId !== undefined ? chosenHouseholdId : households[0]?.id ?? null;
+  const [isPublic, setIsPublic] = useState(false);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -73,7 +81,7 @@ function RecipeForm({ recipe }: { recipe?: Recipe }) {
     if (recipe) {
       updateRecipe.mutate({ recipeId: recipe.id, data }, { onSuccess });
     } else {
-      createRecipe.mutate(data, { onSuccess });
+      createRecipe.mutate({ data, householdId, isPublic }, { onSuccess });
     }
   };
 
@@ -148,6 +156,16 @@ function RecipeForm({ recipe }: { recipe?: Recipe }) {
         <input id="recipe-source" className="form-input" type="url" inputMode="url" placeholder="https://" value={sourceUrl} onChange={(e) => setSourceUrl(e.target.value)} />
       </div>
 
+      {!recipe && (
+        <RecipeSharingFields
+          households={households}
+          householdId={householdId}
+          isPublic={isPublic}
+          onHouseholdChange={setChosenHouseholdId}
+          onPublicChange={setIsPublic}
+        />
+      )}
+
       {formError && <p className="form-error">{formError}</p>}
       {mutation.isError && <p className="form-error">{getErrorMessage(mutation.error, "Could not save the recipe")}</p>}
       <SlowServerNotice active={mutation.isPending} />
@@ -165,7 +183,7 @@ export function NewRecipePage() {
     <div>
       <BackLink to="/recipes" label="Recipes" />
       <h1>New recipe</h1>
-      <p className="page-intro">Recipes are shared with everyone on Pantryman. Only you can edit yours.</p>
+      <p className="page-intro">Everyone in the household can use and edit its recipes. Make one public to share it with other households.</p>
       <RecipeForm />
     </div>
   );
@@ -175,6 +193,8 @@ export function EditRecipePage() {
   const { id = "" } = useParams();
   const { userId } = useAuth();
   const { data: recipe, isPending, error } = useRecipe(id);
+  // Missing from recipes cached by older versions: then only the creator could edit
+  const canEdit = recipe?.canEdit ?? recipe?.createdBy === userId;
 
   return (
     <div>
@@ -187,11 +207,9 @@ export function EditRecipePage() {
         </>
       )}
       {!isPending && !recipe && <p className="form-error">{getErrorMessage(error, "Could not load the recipe")}</p>}
-      {recipe && recipe.createdBy !== userId && (
-        <p className="form-error">Only the person who added this recipe can edit it.</p>
-      )}
+      {recipe && !canEdit && <p className="form-error">Only members of the recipe's household can edit it.</p>}
       {/* Keyed so the form starts from the loaded recipe */}
-      {recipe && recipe.createdBy === userId && <RecipeForm key={recipe.id} recipe={recipe} />}
+      {recipe && canEdit && <RecipeForm key={recipe.id} recipe={recipe} />}
     </div>
   );
 }

@@ -13,16 +13,17 @@ class RecipeListService(
      * Adds the recipe's ingredients to the list, scaled from the recipe's servings to [servings].
      * [ingredientIndexes] picks ingredients by position (e.g. without the ones already at home);
      * by default every ingredient that isn't optional or a staple ([skipNames], lowercase: salt is
-     * always at home). The route checks access to the list. Null if there is no such recipe.
+     * always at home). The route checks access to the list. Null if there is no such recipe or the user can't read it.
      */
     fun addRecipe(
         listId: UUID,
         recipeId: UUID,
+        userId: UUID,
         servings: Int?,
         ingredientIndexes: List<Int>?,
         skipNames: Set<String> = emptySet()
     ): MergePlan? {
-        val recipe = recipeRepo.get(recipeId) ?: return null
+        val recipe = recipeRepo.getFor(recipeId, userId) ?: return null
         val wanted = servings ?: recipe.servings
         if (wanted !in 1..RecipeService.MAX_SERVINGS) {
             throw IllegalArgumentException("servings must be between 1 and ${RecipeService.MAX_SERVINGS}")

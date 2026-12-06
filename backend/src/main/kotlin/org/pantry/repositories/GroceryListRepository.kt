@@ -58,6 +58,11 @@ class GroceryListRepository(
         } > 0
     }
 
+    // Whoever owns it: so an ID made by the app can't take over another user's list
+    fun exists(id: UUID): Boolean = transaction {
+        GroceryListTable.select(GroceryListTable.id).where { GroceryListTable.id eq id }.any()
+    }
+
     fun delete(id: UUID, userID: UUID): Boolean = transaction {
         GroceryListTable.deleteWhere { accessibleBy(userID) and (GroceryListTable.id eq id) } > 0
     }

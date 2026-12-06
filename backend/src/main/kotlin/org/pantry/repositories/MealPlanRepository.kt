@@ -55,6 +55,11 @@ class MealPlanRepository {
         }
     }
 
+    // Whoever owns it: so an ID made by the app can't take over another user's plan
+    fun exists(id: UUID): Boolean = transaction {
+        MealPlanTable.select(MealPlanTable.id).where { MealPlanTable.id eq id }.any()
+    }
+
     fun delete(id: UUID, userId: UUID): Boolean = transaction {
         MealPlanTable.deleteWhere { accessibleBy(userId) and (MealPlanTable.id eq id) } > 0
     }

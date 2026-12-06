@@ -2,6 +2,7 @@ import { QueryClient } from '@tanstack/react-query';
 import { createSyncStoragePersister } from '@tanstack/query-sync-storage-persister';
 import type { PersistQueryClientOptions } from '@tanstack/react-query-persist-client';
 import type { GroceryList } from './api/types';
+import { isQueued } from './offlineQueue';
 
 const PERSIST_KEY = 'pantryman-query-cache';
 const WEEK = 7 * 24 * 60 * 60 * 1000;
@@ -9,8 +10,8 @@ const PERSISTED_QUERIES = ['lists', 'households', 'recipes', 'meal-plans', 'pant
 
 // Refetches when the window regains focus, so changes from other devices show up.
 // gcTime matches the persisted cache's age: queries dropped from memory aren't saved either.
-// Mutations fail at once without a connection (and show an error), except item changes, which
-// wait for one (`itemMutationDefaults` in useGroceryLists.ts).
+// Mutations fail at once without a connection (and show an error), except changes to items, lists
+// and meal plans, which are queued until the server answers (offlineQueue.ts).
 export const queryClient = new QueryClient({
   defaultOptions: {
     queries: { staleTime: 10_000, retry: 1, gcTime: WEEK },
@@ -30,8 +31,9 @@ queryClient.getQueryCache().subscribe((event) => {
 
 // The cache is saved to localStorage, so the app opens on the last-known lists right away
 // (and shows them offline) while the server, which may be asleep, answers. Recipes too, so
-// one opened before can be read in the kitchen without a connection. Item changes still waiting
-// for a connection are saved with it and sent after the next start (main.tsx). After a week
+// one opened before can be read in the kitchen without a connection. Queued changes not yet
+// confirmed by the server are saved with it, including one being sent when the app closes (the
+// server may take a minute to wake up), and sent after the next start (main.tsx). After a week
 // without the app being opened, all of it is dropped (maxAge), queued changes included.
 export const persistOptions: Omit<PersistQueryClientOptions, 'queryClient'> = {
   persister: createSyncStoragePersister({ storage: window.localStorage, key: PERSIST_KEY }),
@@ -41,7 +43,7 @@ export const persistOptions: Omit<PersistQueryClientOptions, 'queryClient'> = {
   dehydrateOptions: {
     shouldDehydrateQuery: (query) =>
       query.state.status === 'success' && PERSISTED_QUERIES.includes(String(query.queryKey[0])),
-    shouldDehydrateMutation: (mutation) => mutation.state.isPaused && mutation.options.mutationKey?.[0] === 'items',
+    shouldDehydrateMutation: (mutation) => mutation.state.status === 'pending' && isQueued(mutation.options.mutationKey),
   },
 };
 

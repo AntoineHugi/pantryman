@@ -1255,3 +1255,72 @@ textarea.form-input {
   font-weight: 500;
   overflow-wrap: anywhere;
 }
+
+/* Recipes: where a recipe lives and whether it's public */
+.recipe-sharing {
+  margin-bottom: 1rem;
+}
+
+.checkbox-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  min-height: 44px;
+  padding: 0.5rem 0;
+  cursor: pointer;
+}
+
+.checkbox-row input[type='checkbox'] {
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  accent-color: var(--text);
+}
+
+.checkbox-hint {
+  display: block;
+  margin: 0.15rem 0 0;
+}
+
+/* Recipes page: "Our recipes" / "Discover" */
+.segmented {
+  display: flex;
+  gap: 0.25rem;
+  margin-bottom: 1rem;
+  padding: 0.25rem;
+  background: var(--surface);
+  border-radius: var(--radius);
+}
+
+.segmented-option {
+  flex: 1;
+  min-height: 44px;
+  border: none;
+  border-radius: calc(var(--radius) - 2px);
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.segmented-option.active {
+  background: var(--surface-strong);
+  color: var(--text);
+  box-shadow: var(--shadow);
+}
+
+.recipe-badge {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+/* A recipe from another household: save it, or its owner deleted it */
+.recipe-notice {
+  margin-bottom: 1rem;
+}
+
+.recipe-notice p {
+  margin: 0 0 0.75rem;
+}
