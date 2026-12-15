@@ -43,6 +43,7 @@ import org.pantry.postgres.tables.ItemTable
 import org.pantry.postgres.tables.MealPlanEntryTable
 import org.pantry.postgres.tables.MealPlanTable
 import org.pantry.postgres.tables.PantryItemTable
+import org.pantry.postgres.tables.StockItemTable
 import org.pantry.postgres.tables.RecipeIngredientTable
 import org.pantry.postgres.tables.RecipeStepTable
 import org.pantry.postgres.tables.RecipeSaveTable
@@ -91,7 +92,7 @@ class RoutingGroceriesApiIT : KoinTest {
         transaction {
             SchemaUtils.create(
                 UserTable, HouseholdTable, HouseholdMemberTable, GroceryListTable, ItemTable,
-                RecipeTable, RecipeIngredientTable, RecipeStepTable, RecipeTagTable, RecipeSaveTable, MealPlanTable, MealPlanEntryTable, PantryItemTable
+                RecipeTable, RecipeIngredientTable, RecipeStepTable, RecipeTagTable, RecipeSaveTable, MealPlanTable, MealPlanEntryTable, PantryItemTable, StockItemTable
             )
         }
         createUser(testUserId)

@@ -64,3 +64,31 @@ export function CalendarIcon() {
     </svg>
   );
 }
+
+export function FridgeIcon() {
+  return (
+    <svg {...svgProps} width={22} height={22}>
+      <path d="M5 6a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2Z" />
+      <path d="M5 10h14M15 7v6" />
+    </svg>
+  );
+}
+
+export function SnowflakeIcon() {
+  return (
+    <svg {...svgProps} width={22} height={22}>
+      <path d="M2 12h20M12 2v20" />
+      <path d="m20 16-4-4 4-4M4 8l4 4-4 4M16 4l-4 4-4-4M8 20l4-4 4 4" />
+    </svg>
+  );
+}
+
+export function JarIcon() {
+  return (
+    <svg {...svgProps} width={22} height={22}>
+      <path d="M8 2h8M9 2v3M15 2v3" />
+      <path d="M7 5h10a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z" />
+      <path d="M5 11h14" />
+    </svg>
+  );
+}

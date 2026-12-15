@@ -2,7 +2,7 @@ import type { MutationOptions, QueryClient } from '@tanstack/react-query';
 import { isNetworkError, markOffline } from './network';
 
 /**
- * Changes made on the device to list items, lists and meal plans go through one queue. Each change
+ * Changes made on the device to list items, lists, meal plans and the Pantry go through one queue. Each change
  * is a plain object: it is applied to the cached data at once (onMutate), then sent to the server,
  * one change at a time, in the order they were made (one `scope`). Without an answer the queue
  * pauses until the server can be reached (network.ts) and is saved with the query cache, so it is
@@ -18,7 +18,7 @@ import { isNetworkError, markOffline } from './network';
 
 // The mutation key families of queued changes. 'items' is also the scope's name: changes saved by
 // older versions of the app use it.
-export const QUEUE_FAMILIES = ['items', 'list-changes', 'plan-changes'] as const;
+export const QUEUE_FAMILIES = ['items', 'list-changes', 'plan-changes', 'stock-changes'] as const;
 export type QueueFamily = (typeof QUEUE_FAMILIES)[number];
 const QUEUE_SCOPE = 'items';
 

@@ -6,6 +6,7 @@ import { AuthProvider } from './contexts/AuthContext';
 import { FeedbackProvider } from './contexts/FeedbackContext';
 import { itemMutationDefaults, listMutationDefaults } from './hooks/useGroceryLists';
 import { planMutationDefaults } from './hooks/useMealPlans';
+import { stockMutationDefaults } from './hooks/useStock';
 import { resumeQueuedChanges } from './offlineQueue';
 import { persistOptions, queryClient } from './queryClient';
 import './index.css'
@@ -15,6 +16,7 @@ import App from './App.tsx'
 queryClient.setMutationDefaults(['items'], itemMutationDefaults(queryClient));
 queryClient.setMutationDefaults(['list-changes'], listMutationDefaults(queryClient));
 queryClient.setMutationDefaults(['plan-changes'], planMutationDefaults(queryClient));
+queryClient.setMutationDefaults(['stock-changes'], stockMutationDefaults(queryClient));
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

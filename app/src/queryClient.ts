@@ -6,12 +6,12 @@ import { isQueued } from './offlineQueue';
 
 const PERSIST_KEY = 'pantryman-query-cache';
 const WEEK = 7 * 24 * 60 * 60 * 1000;
-const PERSISTED_QUERIES = ['lists', 'households', 'recipes', 'meal-plans', 'pantry'];
+const PERSISTED_QUERIES = ['lists', 'households', 'recipes', 'meal-plans', 'pantry', 'stock'];
 
 // Refetches when the window regains focus, so changes from other devices show up.
 // gcTime matches the persisted cache's age: queries dropped from memory aren't saved either.
-// Mutations fail at once without a connection (and show an error), except changes to items, lists
-// and meal plans, which are queued until the server answers (offlineQueue.ts).
+// Mutations fail at once without a connection (and show an error), except changes to items, lists,
+// meal plans and the Pantry, which are queued until the server answers (offlineQueue.ts).
 export const queryClient = new QueryClient({
   defaultOptions: {
     queries: { staleTime: 10_000, retry: 1, gcTime: WEEK },

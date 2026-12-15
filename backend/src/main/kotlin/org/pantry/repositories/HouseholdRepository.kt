@@ -12,6 +12,7 @@ import org.pantry.postgres.tables.HouseholdTable
 import org.pantry.postgres.tables.MealPlanTable
 import org.pantry.postgres.tables.RecipeSaveTable
 import org.pantry.postgres.tables.RecipeTable
+import org.pantry.postgres.tables.StockItemTable
 import org.pantry.postgres.tables.UserTable
 import java.time.Instant
 import java.util.UUID
@@ -126,6 +127,11 @@ class HouseholdRepository {
             RecipeSaveTable.update({ RecipeSaveTable.householdId eq householdId }) {
                 it[RecipeSaveTable.householdId] = null
                 it[RecipeSaveTable.userId] = userId
+            }
+            // What's in the pantry is still at their home: it becomes their personal pantry
+            StockItemTable.update({ StockItemTable.householdId eq householdId }) {
+                it[StockItemTable.householdId] = null
+                it[StockItemTable.userId] = userId
             }
             HouseholdTable.deleteWhere { HouseholdTable.id eq householdId }
         } else {

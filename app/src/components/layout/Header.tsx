@@ -62,11 +62,14 @@ export default function Header() {
                 <button className="dropdown-item" role="menuitem" onClick={() => go('/lists')}>
                   Lists
                 </button>
-                <button className="dropdown-item" role="menuitem" onClick={() => go('/pantry')}>
+                <button className="dropdown-item" role="menuitem" onClick={() => go('/usual-items')}>
                   Usual items
                 </button>
                 <button className="dropdown-item" role="menuitem" onClick={() => go('/households')}>
                   Households
+                </button>
+                <button className="dropdown-item" role="menuitem" onClick={() => go('/pantry')}>
+                  Pantry
                 </button>
                 <button className="dropdown-item" role="menuitem" onClick={() => go('/settings')}>
                   Settings

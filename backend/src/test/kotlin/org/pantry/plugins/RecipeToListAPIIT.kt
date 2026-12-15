@@ -79,7 +79,7 @@ class RecipeToListAPIIT : KoinTest {
         transaction {
             SchemaUtils.create(
                 UserTable, HouseholdTable, HouseholdMemberTable, GroceryListTable, ItemTable,
-                RecipeTable, RecipeIngredientTable, RecipeStepTable, RecipeTagTable, RecipeSaveTable, MealPlanTable, MealPlanEntryTable, PantryItemTable
+                RecipeTable, RecipeIngredientTable, RecipeStepTable, RecipeTagTable, RecipeSaveTable, MealPlanTable, MealPlanEntryTable, PantryItemTable, StockItemTable
             )
             listOf(RecipeSaveTable, RecipeTagTable, RecipeStepTable, RecipeIngredientTable, RecipeTable, ItemTable, GroceryListTable,
                 HouseholdMemberTable, HouseholdTable, UserTable).forEach { it.deleteAll() }

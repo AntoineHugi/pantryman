@@ -16,7 +16,9 @@ import { EditRecipePage, NewRecipePage } from './pages/RecipeFormPage';
 import RecipeImportPage from './pages/RecipeImportPage';
 import MealPlansPage from './pages/MealPlansPage';
 import MealPlanPage from './pages/MealPlanPage';
-import PantryPage from './pages/PantryPage';
+import UsualItemsPage from './pages/UsualItemsPage';
+import StockPage from './pages/StockPage';
+import ListToPantryPage from './pages/ListToPantryPage';
 import { useAuth } from './hooks/useAuth';
 import { useNativeAppEvents } from './hooks/useNativeAppEvents';
 import './App.css';
@@ -52,6 +54,14 @@ function App() {
           element={
             <ProtectedRoute>
               <ListDetailsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/lists/:id/pantry"
+          element={
+            <ProtectedRoute>
+              <ListToPantryPage />
             </ProtectedRoute>
           }
         />
@@ -112,10 +122,18 @@ function App() {
           }
         />
         <Route
+          path="/usual-items"
+          element={
+            <ProtectedRoute>
+              <UsualItemsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
           path="/pantry"
           element={
             <ProtectedRoute>
-              <PantryPage />
+              <StockPage />
             </ProtectedRoute>
           }
         />

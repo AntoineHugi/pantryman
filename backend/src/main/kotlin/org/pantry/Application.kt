@@ -53,6 +53,7 @@ fun Application.module() {
     recipesApi()
     mealPlansApi()
     pantryApi()
+    stockApi()
     purgeDeletedRecipes()
 }
 

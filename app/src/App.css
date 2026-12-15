@@ -591,7 +591,7 @@
 
 .checked-header {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 0.5rem;
   margin-bottom: 0.5rem;
@@ -1323,4 +1323,139 @@ textarea.form-input {
 
 .recipe-notice p {
   margin: 0 0 0.75rem;
+}
+
+/* Pantry (stock items): tapping a row opens its editor */
+.stock-kicker {
+  margin: 0;
+  font-size: 0.85rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.stock-row-button {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 52px;
+  min-width: 0;
+  padding: 0.5rem 0.65rem 0.5rem 0.9rem;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.stock-expiry {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.stock-row.expiry-soon .stock-expiry {
+  color: var(--warning);
+  font-weight: 600;
+}
+
+.stock-row.expiry-expired {
+  box-shadow: inset 3px 0 0 var(--danger), var(--shadow);
+}
+
+.stock-row.expiry-expired .stock-expiry {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.stock-row.expiry-soon {
+  box-shadow: inset 3px 0 0 var(--warning), var(--shadow);
+}
+
+.stock-expiry-field {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+  margin-top: 0.75rem;
+}
+
+.stock-expiry-field label {
+  font-weight: 500;
+}
+
+.stock-expiry-field .form-input {
+  flex: 1;
+  min-width: 9rem;
+  min-height: 44px;
+}
+
+.stock-storage-picker {
+  margin: 0.75rem 0 0;
+  background: var(--surface-strong);
+}
+
+.stock-storage-picker .segmented-option.active {
+  background: var(--text);
+  color: var(--surface-strong);
+}
+
+@media (hover: hover) {
+  .stock-row-button:hover {
+    background: rgba(37, 36, 34, 0.04);
+    border-radius: var(--radius);
+  }
+}
+
+/* Ticked items: Add to Pantry above Clear, well apart so the wrong one isn't hit */
+.checked-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 1rem;
+}
+
+/* Add to Pantry: one row per ticked item, with where it goes */
+.to-pantry-row {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.5rem;
+  padding: 0.75rem;
+}
+
+.to-pantry-item {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0 0.25rem;
+}
+
+.to-pantry-choices {
+  margin: 0;
+  background: var(--surface-strong);
+}
+
+.to-pantry-choices .segmented-option {
+  padding: 0 0.25rem;
+}
+
+.to-pantry-choices .segmented-option.active {
+  background: var(--text);
+  color: var(--surface-strong);
+}
+
+.to-pantry-actions {
+  margin-top: 1.25rem;
+}
+
+/* Add to Pantry: what went where, after adding */
+.pantry-added-group {
+  margin-bottom: 1rem;
+}
+
+.pantry-added-group h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.05rem;
 }

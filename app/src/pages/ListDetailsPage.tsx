@@ -93,7 +93,15 @@ function ListDetailsPage() {
     undoToast(`Deleted ${item.name}`, [item]);
   };
 
-  const handleClearChecked = () => {
+  // Asks first: it deletes several items at once, and the button sits next to Add to Pantry
+  const handleClearChecked = async () => {
+    const confirmed = await confirm({
+      title: "Clear ticked items?",
+      message: "Are you sure you want to delete the ticked items?",
+      confirmLabel: "Delete",
+      danger: true,
+    });
+    if (!confirmed) return;
     deleteItems.mutate(
       checked.map((item) => item.id),
       { onError: showError("Could not clear the ticked items") }
@@ -244,9 +252,14 @@ function ListDetailsPage() {
                   <ChevronIcon open={showChecked} />
                   In the cart ({checked.length})
                 </button>
-                <button className="btn btn-secondary btn-small" onClick={handleClearChecked}>
-                  Clear ticked items
-                </button>
+                <div className="checked-actions">
+                  <button className="btn btn-primary btn-small" onClick={() => navigate(`/lists/${list.id}/pantry`)}>
+                    Add to Pantry
+                  </button>
+                  <button className="btn btn-secondary btn-small" onClick={handleClearChecked}>
+                    Clear ticked items
+                  </button>
+                </div>
               </div>
               {showChecked && <ul className="items-list">{checked.map(renderItem)}</ul>}
             </section>

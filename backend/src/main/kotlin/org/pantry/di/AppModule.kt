@@ -8,6 +8,7 @@ import org.pantry.repositories.ItemRepository
 import org.pantry.repositories.MealPlanRepository
 import org.pantry.repositories.PantryRepository
 import org.pantry.repositories.RecipeRepository
+import org.pantry.repositories.StockRepository
 import org.pantry.repositories.UserRepository
 import org.pantry.services.AuthService
 import org.pantry.services.EmailService
@@ -18,6 +19,7 @@ import org.pantry.services.MealPlanService
 import org.pantry.services.PantryService
 import org.pantry.services.RecipeListService
 import org.pantry.services.RecipeService
+import org.pantry.services.StockService
 
 fun appModule(application: Application) = module {
     single { ItemRepository() }
@@ -33,6 +35,8 @@ fun appModule(application: Application) = module {
     single { MealPlanRepository() }
     single { PantryRepository() }
     single { PantryService(get(), get()) }
+    single { StockRepository() }
+    single { StockService(get()) }
     single { MealPlanService(get(), get(), get(), get(), get()) }
     single {
         EmailService(

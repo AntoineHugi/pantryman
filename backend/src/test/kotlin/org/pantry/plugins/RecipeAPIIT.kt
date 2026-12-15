@@ -37,6 +37,7 @@ import org.pantry.postgres.tables.HouseholdTable
 import org.pantry.postgres.tables.MealPlanEntryTable
 import org.pantry.postgres.tables.MealPlanTable
 import org.pantry.postgres.tables.RecipeSaveTable
+import org.pantry.postgres.tables.StockItemTable
 import org.pantry.postgres.tables.RecipeIngredientTable
 import org.pantry.postgres.tables.RecipeStepTable
 import org.pantry.postgres.tables.RecipeTable
@@ -92,7 +93,7 @@ class RecipeAPIIT : KoinTest {
         transaction {
             SchemaUtils.create(
                 UserTable, HouseholdTable, HouseholdMemberTable, GroceryListTable, RecipeTable, RecipeIngredientTable,
-                RecipeStepTable, RecipeTagTable, RecipeSaveTable, MealPlanTable, MealPlanEntryTable
+                RecipeStepTable, RecipeTagTable, RecipeSaveTable, MealPlanTable, MealPlanEntryTable, StockItemTable
             )
             listOf(MealPlanEntryTable, MealPlanTable, RecipeSaveTable, RecipeTagTable, RecipeStepTable, RecipeIngredientTable,
                 RecipeTable, GroceryListTable, HouseholdMemberTable, HouseholdTable, UserTable).forEach { it.deleteAll() }

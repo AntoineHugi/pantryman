@@ -238,3 +238,22 @@ export interface User {
     quantity?: number;
     unit?: string | null;
   }
+
+  // The Pantry: what's at home, by storage space. Not the usual items (PantryItem) above.
+  export type Storage = 'fridge' | 'freezer' | 'dry';
+
+  export interface StockItem {
+    id: string;
+    // null for the personal pantry
+    householdId: string | null;
+    storage: Storage;
+    name: string;
+    quantity: number;
+    // null for a count
+    unit: string | null;
+    // Best before, "YYYY-MM-DD"
+    expiresOn: string | null;
+  }
+
+  // Fields left out stay as they are; null removes the unit or the date
+  export type StockItemUpdate = Partial<Pick<StockItem, 'name' | 'quantity' | 'unit' | 'storage' | 'expiresOn'>>;

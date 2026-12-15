@@ -97,7 +97,7 @@ function PantrySection({ kind, householdId, items }: { kind: PantryKind; househo
 }
 
 // The household's (or the user's own) usual items: what every list starts with, and what's always at home
-function PantryPage() {
+function UsualItemsPage() {
   const { data: households = [] } = useHouseholds();
   // "" = personal; undefined = not chosen yet, which defaults to the first household
   const [chosen, setChosen] = useState<string | undefined>(undefined);
@@ -139,4 +139,4 @@ function PantryPage() {
   );
 }
 
-export default PantryPage;
+export default UsualItemsPage;

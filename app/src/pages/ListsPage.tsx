@@ -123,7 +123,7 @@ function ListsPage() {
         </div>
       ) : (
         <p className="form-hint">
-          Tip: <Link to="/pantry">usual items</Link> like milk can go on every new list.
+          Tip: <Link to="/usual-items">usual items</Link> like milk can go on every new list.
         </p>
       )}
       <div className="form-actions">
